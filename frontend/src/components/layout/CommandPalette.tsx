@@ -11,7 +11,8 @@ import {
   Server,
   ArrowRight,
   Layers,
-  Radio
+  Radio,
+  UserCog
 } from 'lucide-react';
 import { ServerProfile } from '../../types';
 
@@ -26,6 +27,7 @@ interface CommandPaletteProps {
   onSelectServerSftp: (server: ServerProfile) => void;
   onSelectServerMonitoring: (server: ServerProfile) => void;
   onOpenAddServer: () => void;
+  onOpenProfile: () => void;
   onSwitchView: (view: 'dashboard' | 'terminal' | 'broadcast') => void;
   onToggleScanlines: () => void;
 }
@@ -50,6 +52,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onSelectServerSftp,
   onSelectServerMonitoring,
   onOpenAddServer,
+  onOpenProfile,
   onSwitchView,
   onToggleScanlines
 }) => {
@@ -97,6 +100,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       subtitle: 'Configure SSH credentials & ports',
       icon: <Plus size={15} color="var(--accent-amber)" />,
       action: () => { onOpenAddServer(); onClose(); }
+    },
+    {
+      id: 'action-profile',
+      category: 'ACCOUNT',
+      title: 'Manage Profile & Password',
+      subtitle: 'Update name, email, or account password',
+      icon: <UserCog size={15} color="var(--accent-cyan)" />,
+      action: () => { onOpenProfile(); onClose(); }
     },
     {
       id: 'action-toggle-crt',

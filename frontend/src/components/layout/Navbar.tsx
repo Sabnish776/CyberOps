@@ -8,6 +8,7 @@ interface NavbarProps {
   activeView: 'dashboard' | 'terminal' | 'broadcast' | 'network' | 'desktop';
   setActiveView: (view: 'dashboard' | 'terminal' | 'broadcast' | 'network' | 'desktop') => void;
   onOpenAddServer: () => void;
+  onOpenProfile: () => void;
   onLogout: () => void;
 }
 
@@ -17,6 +18,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   activeView,
   setActiveView,
   onOpenAddServer,
+  onOpenProfile,
   onLogout
 }) => {
   return (
@@ -99,19 +101,26 @@ export const Navbar: React.FC<NavbarProps> = ({
         </button>
 
         {user && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginLeft: '0.5rem' }}>
-            <div
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', marginLeft: '0.5rem' }}>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              title="Manage Profile & Password"
+              onClick={onOpenProfile}
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: '0.4rem',
-                fontSize: '0.85rem',
-                color: 'var(--text-secondary)'
+                gap: '0.45rem',
+                fontSize: '0.82rem',
+                color: 'var(--text-primary)',
+                padding: '0.35rem 0.65rem',
+                borderColor: 'rgba(0, 240, 255, 0.22)',
+                background: 'rgba(0, 240, 255, 0.05)'
               }}
             >
-              <UserIcon size={16} color="var(--accent-cyan)" />
+              <UserIcon size={15} color="var(--accent-cyan)" />
               <span>{user.name}</span>
-            </div>
+            </button>
 
             <button
               className="btn btn-outline btn-icon"

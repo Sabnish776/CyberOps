@@ -40,11 +40,7 @@ public class AuthService {
         String token = jwtUtil.generateToken(user.getId(), user.getEmail());
         return AuthResponse.builder()
                 .token(token)
-                .user(UserDto.builder()
-                        .id(user.getId())
-                        .name(user.getName())
-                        .email(user.getEmail())
-                        .build())
+                .user(toUserDto(user))
                 .build();
     }
 
@@ -65,11 +61,96 @@ public class AuthService {
 
         return AuthResponse.builder()
                 .token(token)
-                .user(UserDto.builder()
-                        .id(user.getId())
-                        .name(user.getName())
-                        .email(user.getEmail())
-                        .build())
+                .user(toUserDto(user))
+                .build();
+    }
+
+    @Transactional(readOnly = true)
+    public UserDto getUserProfile(Long userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+        return toUserDto(user);
+    }
+
+    @Transactional
+    public AuthResponse updateProfile(Long userId, UpdateProfileRequest request, String currentToken) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+
+        String normalizedName = request.getName().trim();
+        if (normalizedName.length() < 2) {
+            throw new IllegalArgumentException("Name must be at least 2 characters");
+        }
+        String normalizedEmail = request.getEmail().trim().toLowerCase();
+        boolean emailChanged = !normalizedEmail.equalsIgnoreCase(user.getEmail());
+
+        if (emailChanged) {
+            if (request.getCurrentPassword() == null || request.getCurrentPassword().isBlank()) {
+                throw new IllegalArgumentException("Current password is required to change your email address");
+            }
+            if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPasswordHash())) {
+                auditService.recordEvent(user.getId(), null, "PROFILE_UPDATE", "FAILED", "Invalid password supplied for email change");
+                throw new IllegalArgumentException("Current password is incorrect");
+            }
+            boolean takenByOther = userRepository.findByEmail(normalizedEmail)
+                    .map(existing -> !existing.getId().equals(userId))
+                    .orElse(false);
+            if (takenByOther) {
+                throw new IllegalArgumentException("Email is already registered to another account");
+            }
+            user.setEmail(normalizedEmail);
+        }
+
+        user.setName(normalizedName);
+        user = userRepository.save(user);
+
+        String responseToken = currentToken;
+        if (emailChanged) {
+            revokeTokenSafely(currentToken);
+            responseToken = jwtUtil.generateToken(user.getId(), user.getEmail());
+        } else if (responseToken == null || responseToken.isBlank()) {
+            responseToken = jwtUtil.generateToken(user.getId(), user.getEmail());
+        }
+
+        auditService.recordEvent(
+                user.getId(),
+                null,
+                "PROFILE_UPDATE",
+                "SUCCESS",
+                emailChanged ? "User updated profile details and email: " + user.getEmail() : "User updated display name"
+        );
+
+        return AuthResponse.builder()
+                .token(responseToken)
+                .user(toUserDto(user))
+                .build();
+    }
+
+    @Transactional
+    public AuthResponse changePassword(Long userId, ChangePasswordRequest request, String currentToken) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+
+        if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPasswordHash())) {
+            auditService.recordEvent(user.getId(), null, "PASSWORD_CHANGE", "FAILED", "Incorrect current password supplied");
+            throw new IllegalArgumentException("Current password is incorrect");
+        }
+
+        if (passwordEncoder.matches(request.getNewPassword(), user.getPasswordHash())) {
+            throw new IllegalArgumentException("New password must be different from your current password");
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
+        user = userRepository.save(user);
+
+        revokeTokenSafely(currentToken);
+        String newToken = jwtUtil.generateToken(user.getId(), user.getEmail());
+
+        auditService.recordEvent(user.getId(), null, "PASSWORD_CHANGE", "SUCCESS", "User password updated; previous token revoked");
+
+        return AuthResponse.builder()
+                .token(newToken)
+                .user(toUserDto(user))
                 .build();
     }
 
@@ -87,5 +168,28 @@ public class AuthService {
                 log.warn("Token blacklisted with fallback expiry: {}", e.getMessage());
             }
         }
+    }
+
+    private void revokeTokenSafely(String token) {
+        if (token == null || token.isBlank()) {
+            return;
+        }
+        try {
+            long expirationTime = jwtUtil.getExpirationTimeFromToken(token);
+            tokenBlacklistService.blacklistToken(token, expirationTime);
+        } catch (Exception e) {
+            tokenBlacklistService.blacklistToken(token, System.currentTimeMillis() + 86400000L);
+            log.warn("Token revoked with fallback expiry: {}", e.getMessage());
+        }
+    }
+
+    private UserDto toUserDto(User user) {
+        return UserDto.builder()
+                .id(user.getId())
+                .name(user.getName())
+                .email(user.getEmail())
+                .createdAt(user.getCreatedAt())
+                .updatedAt(user.getUpdatedAt())
+                .build();
     }
 }

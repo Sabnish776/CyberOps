@@ -32,6 +32,14 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     private static final int REGISTER_MAX_REQUESTS = 5;
     private static final long REGISTER_WINDOW_MS = 60_000L;
 
+    // Password change: maximum 5 requests per 60 seconds per IP
+    private static final int PASSWORD_MAX_REQUESTS = 5;
+    private static final long PASSWORD_WINDOW_MS = 60_000L;
+
+    // Profile update: maximum 10 requests per 60 seconds per IP
+    private static final int PROFILE_MAX_REQUESTS = 10;
+    private static final long PROFILE_WINDOW_MS = 60_000L;
+
     @Override
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
@@ -54,6 +62,24 @@ public class RateLimitingFilter extends OncePerRequestFilter {
                 if (!rateLimiterService.isAllowed(key, REGISTER_MAX_REQUESTS, REGISTER_WINDOW_MS)) {
                     log.warn("Rate limit exceeded for registration attempts from IP: {}", clientIp);
                     rejectTooManyRequests(response, "Too many registration attempts. Please wait 1 minute before trying again.");
+                    return;
+                }
+            }
+        } else if ("PUT".equalsIgnoreCase(method)) {
+            String clientIp = getClientIp(request);
+
+            if (path.endsWith("/api/auth/password")) {
+                String key = "password-change:" + clientIp;
+                if (!rateLimiterService.isAllowed(key, PASSWORD_MAX_REQUESTS, PASSWORD_WINDOW_MS)) {
+                    log.warn("Rate limit exceeded for password change attempts from IP: {}", clientIp);
+                    rejectTooManyRequests(response, "Too many password change attempts. Please wait 1 minute before trying again.");
+                    return;
+                }
+            } else if (path.endsWith("/api/auth/me")) {
+                String key = "profile-update:" + clientIp;
+                if (!rateLimiterService.isAllowed(key, PROFILE_MAX_REQUESTS, PROFILE_WINDOW_MS)) {
+                    log.warn("Rate limit exceeded for profile update attempts from IP: {}", clientIp);
+                    rejectTooManyRequests(response, "Too many profile update requests. Please wait 1 minute before trying again.");
                     return;
                 }
             }

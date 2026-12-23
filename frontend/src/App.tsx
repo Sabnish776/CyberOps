@@ -16,6 +16,7 @@ import { BroadcastWorkspace } from './components/broadcast/BroadcastWorkspace';
 import { TunnelMatrixWorkspace } from './components/network/TunnelMatrixWorkspace';
 import { GuiGridWorkspace } from './components/desktop/GuiGridWorkspace';
 import { AuthModal } from './components/auth/AuthModal';
+import { ProfileModal } from './components/auth/ProfileModal';
 import { api, authStorage } from './api/client';
 import { User, ServerProfile, TerminalTabItem, ServerCreateInput, ServerStatusInfo } from './types';
 import { Search, Server, Plus, Layers, Tag as TagIcon, Trash2, LayoutGrid, List, Rows, RefreshCw } from 'lucide-react';
@@ -64,6 +65,7 @@ export const App: React.FC = () => {
   const [databasePreset, setDatabasePreset] = useState<{ type: 'MYSQL' | 'POSTGRES' | 'REDIS'; port?: number } | null>(null);
   const [serviceServer, setServiceServer] = useState<ServerProfile | null>(null);
   const [desktopServer, setDesktopServer] = useState<ServerProfile | null>(null);
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
 
   // Cyber Aesthetics & Shortcuts
   const [scanlinesEnabled, setScanlinesEnabled] = useState<boolean>(() => {
@@ -145,17 +147,22 @@ export const App: React.FC = () => {
   };
 
   useEffect(() => {
-    if (user) {
-      api.auth.me().catch(() => {
-        authStorage.clearToken();
-        setUser(null);
-      });
+    if (user?.id) {
+      api.auth.me()
+        .then((freshUser) => {
+          authStorage.setUser(freshUser);
+          setUser(freshUser);
+        })
+        .catch(() => {
+          authStorage.clearToken();
+          setUser(null);
+        });
       fetchServers();
       fetchTunnelsCount();
       const tunnelInterval = setInterval(fetchTunnelsCount, 5000);
       return () => clearInterval(tunnelInterval);
     }
-  }, [user]);
+  }, [user?.id]);
 
   useEffect(() => {
     if (activeView === 'terminal' || activeView === 'desktop') {
@@ -186,6 +193,7 @@ export const App: React.FC = () => {
 
   const handleLogout = async () => {
     await api.auth.logout();
+    setProfileModalOpen(false);
     setUser(null);
     setServers([]);
     setTerminalTabs([]);
@@ -429,6 +437,7 @@ export const App: React.FC = () => {
         activeView={activeView}
         setActiveView={setActiveView}
         onOpenAddServer={() => { setEditServer(null); setServerModalOpen(true); }}
+        onOpenProfile={() => setProfileModalOpen(true)}
         onLogout={handleLogout}
       />
 
@@ -757,6 +766,13 @@ export const App: React.FC = () => {
         onClose={() => setDesktopServer(null)}
       />
 
+      <ProfileModal
+        isOpen={profileModalOpen}
+        user={user}
+        onClose={() => setProfileModalOpen(false)}
+        onUserUpdated={(updatedUser) => setUser(updatedUser)}
+      />
+
       <CommandPalette
         isOpen={commandPaletteOpen}
         onClose={() => setCommandPaletteOpen(false)}
@@ -768,6 +784,7 @@ export const App: React.FC = () => {
         onSelectServerSftp={(s) => setSftpServer(s)}
         onSelectServerMonitoring={(s) => setMonitorServer(s)}
         onOpenAddServer={() => { setEditServer(null); setServerModalOpen(true); }}
+        onOpenProfile={() => setProfileModalOpen(true)}
         onSwitchView={(v) => setActiveView(v)}
         onToggleScanlines={toggleScanlines}
       />

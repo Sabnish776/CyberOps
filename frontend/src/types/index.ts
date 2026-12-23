@@ -2,6 +2,19 @@ export interface User {
   id: number;
   name: string;
   email: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface UpdateProfileInput {
+  name: string;
+  email: string;
+  currentPassword?: string;
+}
+
+export interface ChangePasswordInput {
+  currentPassword: string;
+  newPassword: string;
 }
 
 export interface ServerStatusInfo {

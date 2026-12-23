@@ -1,5 +1,7 @@
 import {
   User,
+  UpdateProfileInput,
+  ChangePasswordInput,
   ServerProfile,
   ServerCreateInput,
   ConnectionTestResult,
@@ -113,6 +115,24 @@ export const api = {
     },
     me: async () => {
       return apiFetch<User>('/api/auth/me');
+    },
+    updateProfile: async (input: UpdateProfileInput) => {
+      const res = await apiFetch<{ token: string; user: User }>('/api/auth/me', {
+        method: 'PUT',
+        body: JSON.stringify(input)
+      });
+      if (res.token) authStorage.setToken(res.token);
+      if (res.user) authStorage.setUser(res.user);
+      return res;
+    },
+    changePassword: async (input: ChangePasswordInput) => {
+      const res = await apiFetch<{ token: string; user: User }>('/api/auth/password', {
+        method: 'PUT',
+        body: JSON.stringify(input)
+      });
+      if (res.token) authStorage.setToken(res.token);
+      if (res.user) authStorage.setUser(res.user);
+      return res;
     }
   },
 
