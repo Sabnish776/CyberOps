@@ -1,12 +1,12 @@
 import React from 'react';
-import { Terminal, Plus, LogOut, User as UserIcon, Monitor, Server, Radio, Share2 } from 'lucide-react';
+import { Terminal, Plus, LogOut, User as UserIcon, Monitor, Server, Radio, Share2, Shield } from 'lucide-react';
 import { User, TerminalTabItem } from '../../types';
 
 interface NavbarProps {
   user: User | null;
   activeTabs: TerminalTabItem[];
-  activeView: 'dashboard' | 'terminal' | 'broadcast' | 'network' | 'desktop';
-  setActiveView: (view: 'dashboard' | 'terminal' | 'broadcast' | 'network' | 'desktop') => void;
+  activeView: 'dashboard' | 'terminal' | 'broadcast' | 'network' | 'desktop' | 'admin';
+  setActiveView: (view: 'dashboard' | 'terminal' | 'broadcast' | 'network' | 'desktop' | 'admin') => void;
   onOpenAddServer: () => void;
   onOpenProfile: () => void;
   onLogout: () => void;
@@ -91,6 +91,17 @@ export const Navbar: React.FC<NavbarProps> = ({
               </span>
             )}
           </button>
+
+          {user?.role === 'ADMIN' && (
+            <button
+              className={`btn btn-sm ${activeView === 'admin' ? 'btn-primary' : 'btn-outline'}`}
+              style={{ border: 'none' }}
+              onClick={() => setActiveView('admin')}
+            >
+              <Shield size={14} />
+              <span>Admin</span>
+            </button>
+          )}
         </div>
       </div>
 

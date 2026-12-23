@@ -1,5 +1,7 @@
 import {
   User,
+  AdminUser,
+  AuditLogEntry,
   UpdateProfileInput,
   ChangePasswordInput,
   ServerProfile,
@@ -261,5 +263,29 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(input)
       })
+  },
+
+  admin: {
+    listUsers: async () => apiFetch<AdminUser[]>('/api/admin/users'),
+    updateRole: async (userId: number, role: 'USER' | 'ADMIN') =>
+      apiFetch<AdminUser>(`/api/admin/users/${userId}/role`, {
+        method: 'PUT',
+        body: JSON.stringify({ role })
+      }),
+    updateStatus: async (userId: number, enabled: boolean) =>
+      apiFetch<AdminUser>(`/api/admin/users/${userId}/status`, {
+        method: 'PUT',
+        body: JSON.stringify({ enabled })
+      }),
+    resetPassword: async (userId: number, newPassword: string) =>
+      apiFetch<{ message: string }>(`/api/admin/users/${userId}/reset-password`, {
+        method: 'POST',
+        body: JSON.stringify({ newPassword })
+      }),
+    deleteUser: async (userId: number) =>
+      apiFetch<{ message: string }>(`/api/admin/users/${userId}`, {
+        method: 'DELETE'
+      }),
+    listAuditLogs: async () => apiFetch<AuditLogEntry[]>('/api/admin/audit-logs')
   }
 };

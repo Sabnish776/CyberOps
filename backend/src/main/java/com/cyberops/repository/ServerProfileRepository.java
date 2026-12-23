@@ -12,4 +12,5 @@ public interface ServerProfileRepository extends JpaRepository<ServerProfile, Lo
     List<ServerProfile> findByUserId(Long userId);
     Optional<ServerProfile> findByIdAndUserId(Long id, Long userId);
     List<ServerProfile> findByUserIdAndGroupId(Long userId, Long groupId);
+    long countByUserId(Long userId);
 }

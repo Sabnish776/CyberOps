@@ -12,4 +12,5 @@ public interface ServerGroupRepository extends JpaRepository<ServerGroup, Long> 
     List<ServerGroup> findByUserId(Long userId);
     Optional<ServerGroup> findByUserIdAndName(Long userId, String name);
     Optional<ServerGroup> findByIdAndUserId(Long id, Long userId);
+    void deleteByUserId(Long userId);
 }

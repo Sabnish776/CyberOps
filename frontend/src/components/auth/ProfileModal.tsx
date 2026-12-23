@@ -279,10 +279,29 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     fontSize: '0.92rem',
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap'
+                    whiteSpace: 'nowrap',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.45rem'
                   }}
                 >
-                  {user.name}
+                  <span>{user.name}</span>
+                  {user.role && (
+                    <span
+                      style={{
+                        fontSize: '0.62rem',
+                        fontFamily: 'var(--font-mono)',
+                        fontWeight: 700,
+                        padding: '1px 6px',
+                        borderRadius: '999px',
+                        background: user.role === 'ADMIN' ? 'rgba(0, 240, 255, 0.16)' : 'rgba(148, 163, 184, 0.14)',
+                        color: user.role === 'ADMIN' ? 'var(--accent-cyan)' : 'var(--text-secondary)',
+                        border: user.role === 'ADMIN' ? '1px solid rgba(0, 240, 255, 0.35)' : '1px solid rgba(148, 163, 184, 0.25)'
+                      }}
+                    >
+                      {user.role}
+                    </span>
+                  )}
                 </div>
                 <div
                   style={{

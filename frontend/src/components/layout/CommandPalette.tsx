@@ -12,7 +12,8 @@ import {
   ArrowRight,
   Layers,
   Radio,
-  UserCog
+  UserCog,
+  Shield
 } from 'lucide-react';
 import { ServerProfile } from '../../types';
 
@@ -20,6 +21,7 @@ interface CommandPaletteProps {
   isOpen: boolean;
   onClose: () => void;
   servers: ServerProfile[];
+  isAdmin?: boolean;
   onSelectServerConnect: (server: ServerProfile) => void;
   onSelectServerServices: (server: ServerProfile) => void;
   onSelectServerTunnels: (server: ServerProfile) => void;
@@ -28,7 +30,7 @@ interface CommandPaletteProps {
   onSelectServerMonitoring: (server: ServerProfile) => void;
   onOpenAddServer: () => void;
   onOpenProfile: () => void;
-  onSwitchView: (view: 'dashboard' | 'terminal' | 'broadcast') => void;
+  onSwitchView: (view: 'dashboard' | 'terminal' | 'broadcast' | 'admin') => void;
   onToggleScanlines: () => void;
 }
 
@@ -45,6 +47,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   isOpen,
   onClose,
   servers,
+  isAdmin = false,
   onSelectServerConnect,
   onSelectServerServices,
   onSelectServerTunnels,
@@ -93,6 +96,18 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       icon: <Terminal size={15} color="var(--accent-cyan)" />,
       action: () => { onSwitchView('terminal'); onClose(); }
     },
+    ...(isAdmin
+      ? [
+          {
+            id: 'nav-admin',
+            category: 'ADMIN',
+            title: 'Open Admin Console',
+            subtitle: 'Manage users, roles, status & audit logs',
+            icon: <Shield size={15} color="var(--accent-cyan)" />,
+            action: () => { onSwitchView('admin'); onClose(); }
+          }
+        ]
+      : []),
     {
       id: 'action-add-server',
       category: 'ACTIONS',

@@ -25,6 +25,8 @@ spring:
     enabled: false
 
 app:
+  admin:
+    bootstrap-email: ${ADMIN_EMAIL:}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:}
   security:

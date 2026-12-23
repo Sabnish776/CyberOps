@@ -13,4 +13,5 @@ public interface SessionRecordRepository extends JpaRepository<SessionRecord, St
     Optional<SessionRecord> findByIdAndUserId(String id, Long userId);
     List<SessionRecord> findByServerIdAndStatus(Long serverId, String status);
     List<SessionRecord> findByServerId(Long serverId);
+    void deleteByUserId(Long userId);
 }

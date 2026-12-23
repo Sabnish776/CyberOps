@@ -1,12 +1,14 @@
 package com.cyberops.security;
 
+import com.cyberops.model.UserRole;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
 import java.util.Collection;
-import java.util.Collections;
+import java.util.List;
 
 @Getter
 @AllArgsConstructor
@@ -15,10 +17,17 @@ public class UserPrincipal implements UserDetails {
     private final Long id;
     private final String email;
     private final String name;
+    private final UserRole role;
+    private final boolean enabled;
+
+    public UserPrincipal(Long id, String email, String name) {
+        this(id, email, name, UserRole.USER, true);
+    }
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        return Collections.emptyList();
+        UserRole effective = role != null ? role : UserRole.USER;
+        return List.of(new SimpleGrantedAuthority("ROLE_" + effective.name()));
     }
 
     @Override
@@ -48,6 +57,6 @@ public class UserPrincipal implements UserDetails {
 
     @Override
     public boolean isEnabled() {
-        return true;
+        return enabled;
     }
 }

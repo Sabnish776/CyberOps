@@ -2,8 +2,31 @@ export interface User {
   id: number;
   name: string;
   email: string;
+  role?: 'USER' | 'ADMIN';
+  enabled?: boolean;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface AdminUser {
+  id: number;
+  name: string;
+  email: string;
+  role: 'USER' | 'ADMIN';
+  enabled: boolean;
+  serverCount: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface AuditLogEntry {
+  id: number;
+  userId: number | null;
+  serverName?: string | null;
+  action: string;
+  result: string;
+  details?: string | null;
+  timestamp: string;
 }
 
 export interface UpdateProfileInput {

@@ -11,4 +11,5 @@ import java.util.Optional;
 public interface TagRepository extends JpaRepository<Tag, Long> {
     List<Tag> findByUserId(Long userId);
     Optional<Tag> findByUserIdAndName(Long userId, String name);
+    void deleteByUserId(Long userId);
 }

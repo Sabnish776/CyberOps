@@ -17,6 +17,7 @@ import { TunnelMatrixWorkspace } from './components/network/TunnelMatrixWorkspac
 import { GuiGridWorkspace } from './components/desktop/GuiGridWorkspace';
 import { AuthModal } from './components/auth/AuthModal';
 import { ProfileModal } from './components/auth/ProfileModal';
+import { AdminWorkspace } from './components/admin/AdminWorkspace';
 import { api, authStorage } from './api/client';
 import { User, ServerProfile, TerminalTabItem, ServerCreateInput, ServerStatusInfo } from './types';
 import { Search, Server, Plus, Layers, Tag as TagIcon, Trash2, LayoutGrid, List, Rows, RefreshCw } from 'lucide-react';
@@ -45,7 +46,7 @@ export const App: React.FC = () => {
   };
 
   // Filtering & View state
-  const [activeView, setActiveView] = useState<'dashboard' | 'terminal' | 'broadcast' | 'network' | 'desktop'>('dashboard');
+  const [activeView, setActiveView] = useState<'dashboard' | 'terminal' | 'broadcast' | 'network' | 'desktop' | 'admin'>('dashboard');
   const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -191,9 +192,16 @@ export const App: React.FC = () => {
     });
   };
 
+  useEffect(() => {
+    if (activeView === 'admin' && user?.role !== 'ADMIN') {
+      setActiveView('dashboard');
+    }
+  }, [activeView, user?.role]);
+
   const handleLogout = async () => {
     await api.auth.logout();
     setProfileModalOpen(false);
+    setActiveView('dashboard');
     setUser(null);
     setServers([]);
     setTerminalTabs([]);
@@ -711,6 +719,18 @@ export const App: React.FC = () => {
             <GuiGridWorkspace servers={filteredServers} isVisible={activeView === 'desktop'} />
           </div>
 
+          {/* Admin Console View */}
+          {user?.role === 'ADMIN' && (
+            <div
+              className="dashboard-container"
+              style={{
+                display: activeView === 'admin' ? 'block' : 'none'
+              }}
+            >
+              <AdminWorkspace currentUser={user} isVisible={activeView === 'admin'} />
+            </div>
+          )}
+
         </main>
       </div>
 
@@ -777,6 +797,7 @@ export const App: React.FC = () => {
         isOpen={commandPaletteOpen}
         onClose={() => setCommandPaletteOpen(false)}
         servers={servers}
+        isAdmin={user?.role === 'ADMIN'}
         onSelectServerConnect={handleConnect}
         onSelectServerServices={(s) => setServiceServer(s)}
         onSelectServerTunnels={(s) => setTunnelServer(s)}

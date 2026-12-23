@@ -2,6 +2,7 @@ package com.cyberops.service;
 
 import com.cyberops.dto.AuthDtos.*;
 import com.cyberops.model.User;
+import com.cyberops.model.UserRole;
 import com.cyberops.repository.UserRepository;
 import com.cyberops.security.JwtUtil;
 import com.cyberops.security.TokenBlacklistService;
@@ -32,6 +33,8 @@ public class AuthService {
                 .name(request.getName().trim())
                 .email(request.getEmail().trim().toLowerCase())
                 .passwordHash(passwordEncoder.encode(request.getPassword()))
+                .role(UserRole.USER)
+                .enabled(true)
                 .build();
 
         user = userRepository.save(user);
@@ -54,6 +57,11 @@ public class AuthService {
         if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
             auditService.recordEvent(user.getId(), null, "USER_LOGIN", "FAILED", "Invalid credentials for email: " + user.getEmail());
             throw new IllegalArgumentException("Invalid email or password");
+        }
+
+        if (!user.isAccountEnabled()) {
+            auditService.recordEvent(user.getId(), null, "USER_LOGIN", "FAILED", "Disabled account attempted login: " + user.getEmail());
+            throw new IllegalArgumentException("Account is disabled. Please contact an administrator.");
         }
 
         auditService.recordEvent(user.getId(), null, "USER_LOGIN", "SUCCESS", "User authenticated: " + user.getEmail());
@@ -188,6 +196,8 @@ public class AuthService {
                 .id(user.getId())
                 .name(user.getName())
                 .email(user.getEmail())
+                .role(user.effectiveRole().name())
+                .enabled(user.isAccountEnabled())
                 .createdAt(user.getCreatedAt())
                 .updatedAt(user.getUpdatedAt())
                 .build();

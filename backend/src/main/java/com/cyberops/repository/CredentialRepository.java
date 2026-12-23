@@ -10,4 +10,5 @@ import java.util.Optional;
 public interface CredentialRepository extends JpaRepository<Credential, Long> {
     Optional<Credential> findByIdAndUserId(Long id, Long userId);
     void deleteByIdAndUserId(Long id, Long userId);
+    void deleteByUserId(Long userId);
 }

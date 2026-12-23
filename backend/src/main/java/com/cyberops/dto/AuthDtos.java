@@ -61,6 +61,8 @@ public class AuthDtos {
         private Long id;
         private String name;
         private String email;
+        private String role;
+        private Boolean enabled;
         private OffsetDateTime createdAt;
         private OffsetDateTime updatedAt;
     }
