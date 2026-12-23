@@ -49,6 +49,25 @@ const getBaseUrl = (): string => {
   return url;
 };
 
+const isLoopbackHost = (hostname: string): boolean => {
+  const normalized = hostname.trim().toLowerCase();
+  return normalized === 'localhost' || normalized === '127.0.0.1' || normalized === '::1' || normalized === '[::1]';
+};
+
+export const isLocalDeployment = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  if (!isLoopbackHost(window.location.hostname)) return false;
+
+  const baseUrl = getBaseUrl();
+  if (!baseUrl) return true; // Same-origin local dev proxy
+
+  try {
+    return isLoopbackHost(new URL(baseUrl).hostname);
+  } catch {
+    return false;
+  }
+};
+
 async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const token = authStorage.getToken();
   const headers = new Headers(options.headers || {});

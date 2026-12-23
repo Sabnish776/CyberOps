@@ -18,13 +18,14 @@ import { GuiGridWorkspace } from './components/desktop/GuiGridWorkspace';
 import { AuthModal } from './components/auth/AuthModal';
 import { ProfileModal } from './components/auth/ProfileModal';
 import { AdminWorkspace } from './components/admin/AdminWorkspace';
-import { api, authStorage } from './api/client';
+import { api, authStorage, isLocalDeployment } from './api/client';
 import { User, ServerProfile, TerminalTabItem, ServerCreateInput, ServerStatusInfo } from './types';
 import { Search, Server, Plus, Layers, Tag as TagIcon, Trash2, LayoutGrid, List, Rows, RefreshCw } from 'lucide-react';
 import { usePopup } from './context/PopupContext';
 
 export const App: React.FC = () => {
   const popup = usePopup();
+  const showTunnelMatrix = isLocalDeployment();
   const [user, setUser] = useState<User | null>(authStorage.getUser());
   const [servers, setServers] = useState<ServerProfile[]>([]);
   const [groups, setGroups] = useState<string[]>([]);
@@ -195,8 +196,10 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (activeView === 'admin' && user?.role !== 'ADMIN') {
       setActiveView('dashboard');
+    } else if (activeView === 'network' && !showTunnelMatrix) {
+      setActiveView('dashboard');
     }
-  }, [activeView, user?.role]);
+  }, [activeView, user?.role, showTunnelMatrix]);
 
   const handleLogout = async () => {
     await api.auth.logout();
@@ -444,6 +447,7 @@ export const App: React.FC = () => {
         activeTabs={terminalTabs}
         activeView={activeView}
         setActiveView={setActiveView}
+        showTunnelMatrix={showTunnelMatrix}
         onOpenAddServer={() => { setEditServer(null); setServerModalOpen(true); }}
         onOpenProfile={() => setProfileModalOpen(true)}
         onLogout={handleLogout}
@@ -690,19 +694,21 @@ export const App: React.FC = () => {
               onTabStatusChange={handleTabStatusChange}
             />
           </div>
-          {/* Tunnel Matrix View */}
-          <div
-            style={{
-              display: activeView === 'network' ? 'flex' : 'none',
-              flex: 1,
-              flexDirection: 'column',
-              height: '100%',
-              width: '100%',
-              overflow: 'hidden'
-            }}
-          >
-            <TunnelMatrixWorkspace servers={servers} isVisible={activeView === 'network'} />
-          </div>
+          {/* Tunnel Matrix View (local deployments only) */}
+          {showTunnelMatrix && (
+            <div
+              style={{
+                display: activeView === 'network' ? 'flex' : 'none',
+                flex: 1,
+                flexDirection: 'column',
+                height: '100%',
+                width: '100%',
+                overflow: 'hidden'
+              }}
+            >
+              <TunnelMatrixWorkspace servers={servers} isVisible={activeView === 'network'} />
+            </div>
+          )}
 
           {/* Desktop Grid View */}
           <div

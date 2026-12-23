@@ -7,6 +7,7 @@ interface NavbarProps {
   activeTabs: TerminalTabItem[];
   activeView: 'dashboard' | 'terminal' | 'broadcast' | 'network' | 'desktop' | 'admin';
   setActiveView: (view: 'dashboard' | 'terminal' | 'broadcast' | 'network' | 'desktop' | 'admin') => void;
+  showTunnelMatrix?: boolean;
   onOpenAddServer: () => void;
   onOpenProfile: () => void;
   onLogout: () => void;
@@ -17,6 +18,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   activeTabs,
   activeView,
   setActiveView,
+  showTunnelMatrix = true,
   onOpenAddServer,
   onOpenProfile,
   onLogout
@@ -50,14 +52,16 @@ export const Navbar: React.FC<NavbarProps> = ({
             <span>Broadcast</span>
           </button>
 
-          <button
-            className={`btn btn-sm ${activeView === 'network' ? 'btn-primary' : 'btn-outline'}`}
-            style={{ border: 'none' }}
-            onClick={() => setActiveView('network')}
-          >
-            <Share2 size={14} />
-            <span>Tunnel Matrix</span>
-          </button>
+          {showTunnelMatrix && (
+            <button
+              className={`btn btn-sm ${activeView === 'network' ? 'btn-primary' : 'btn-outline'}`}
+              style={{ border: 'none' }}
+              onClick={() => setActiveView('network')}
+            >
+              <Share2 size={14} />
+              <span>Tunnel Matrix</span>
+            </button>
+          )}
 
           <button
             className={`btn btn-sm ${activeView === 'desktop' ? 'btn-primary' : 'btn-outline'}`}
