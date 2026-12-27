@@ -32,11 +32,11 @@ public class User {
     private String passwordHash;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "role", length = 20, columnDefinition = "TEXT DEFAULT 'USER'")
+    @Column(name = "role", length = 20)
     @Builder.Default
     private UserRole role = UserRole.USER;
 
-    @Column(name = "enabled", columnDefinition = "INTEGER DEFAULT 1")
+    @Column(name = "enabled")
     @Builder.Default
     private Boolean enabled = true;
 

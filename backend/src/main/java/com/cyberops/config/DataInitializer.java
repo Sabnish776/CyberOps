@@ -28,7 +28,7 @@ public class DataInitializer implements CommandLineRunner {
     @Transactional
     public void run(String... args) {
         if (userRepository.count() == 0) {
-            log.info("SQLite database is empty. Seeding initial admin user...");
+            log.info("Database is empty. Seeding initial admin user...");
 
             User admin = User.builder()
                     .name("Admin User")
