@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Terminal, Monitor, Apple, Check, Copy, ShieldCheck, AlertTriangle, Info } from 'lucide-react';
+import { X, Terminal, Monitor, Apple, Check, Copy, ShieldCheck, AlertTriangle, Info, Trash2 } from 'lucide-react';
 
 interface VncSetupGuideModalProps {
   isOpen: boolean;
@@ -145,45 +145,106 @@ export const VncSetupGuideModal: React.FC<VncSetupGuideModalProps> = ({ isOpen, 
               
               <CodeBlock 
                 title="bash - install_vnc.sh"
-                code={`# 1. Install the XFCE4 desktop and TigerVNC
+                code={`# 1. Install XFCE4, dbus-x11, and TigerVNC
 sudo apt update
-sudo apt install -y xfce4 xfce4-goodies tigervnc-standalone-server
+sudo apt install -y xfce4 xfce4-goodies dbus-x11 tigervnc-standalone-server
 
-# 2. Kill any old VNC sessions and clear old configs
-vncserver -kill :0 2>/dev/null
-rm -rf ~/.vnc
+# 2. Kill any old VNC sessions and clear stale VNC configs/locks (display :1 avoids colliding with local :0)
+vncserver -kill :* 2>/dev/null || true
+rm -rf ~/.vnc /tmp/.X1-lock /tmp/.X11-unix/X1 2>/dev/null || true
 
 # 3. Create a fresh VNC configuration directory
 mkdir -p ~/.vnc
 
-# 4. Write the exact startup script needed to launch XFCE4
+# 4. Write the startup script to launch XFCE4 cleanly
 cat << 'EOF' > ~/.vnc/xstartup
 #!/bin/sh
 unset SESSION_MANAGER
 unset DBUS_SESSION_BUS_ADDRESS
-exec dbus-launch xfce4-session
+unset XDG_SESSION_TYPE
+exec dbus-launch --exit-with-session startxfce4
 EOF
 
 # 5. Make the script executable
 chmod +x ~/.vnc/xstartup
 
-# 6. Start the VNC server on display :0 (port 5900) securely
-vncserver :0 -SecurityTypes None -geometry 1280x720 -depth 24 -localhost yes`}
+# 6. Start TigerVNC on display :1 (port 5901), explicitly loading ~/.vnc/xstartup
+vncserver :1 -xstartup ~/.vnc/xstartup -SecurityTypes None -geometry 1280x720 -depth 24 -localhost yes
+
+# 7. Verify port 5901 is actively listening
+sleep 2 && ss -tlnp | grep 5901`}
               />
 
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '1rem', marginTop: '2rem', padding: '1rem', background: 'rgba(239, 68, 68, 0.05)', borderRadius: '8px', border: '1px solid rgba(239, 68, 68, 0.1)' }}>
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '1rem', marginTop: '1.75rem', padding: '1rem', background: 'rgba(0, 240, 255, 0.05)', borderRadius: '8px', border: '1px solid rgba(0, 240, 255, 0.2)' }}>
+                <Monitor size={20} color="var(--accent-cyan)" style={{ flexShrink: 0, marginTop: '2px' }} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <h4 style={{ margin: '0 0 0.5rem 0', color: 'var(--text-primary)' }}>On Real Desktop Computers (Share Your Actual Live Screen)</h4>
+                  <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
+                    On a physical Linux desktop or laptop (e.g., <strong>Linux Mint</strong>, <strong>Ubuntu Desktop</strong>), display <code>:0</code> is already your real screen. If you want to view your <strong>actual live desktop</strong> instead of a separate virtual XFCE session, use <code>x11vnc</code>:
+                  </p>
+
+                  <CodeBlock
+                    title="bash - share_live_desktop.sh"
+                    code={`# 1. Install x11vnc
+sudo apt update && sudo apt install -y x11vnc
+
+# 2. Share your actual live screen (:0) on localhost port 5900
+x11vnc -display :0 -localhost -nopw -forever
+
+# (Optional) Run it in the background instead:
+# nohup x11vnc -display :0 -localhost -nopw -forever > ~/x11vnc.log 2>&1 &
+
+# (Optional) Stop it anytime:
+# pkill x11vnc`}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '1rem', marginTop: '1.5rem', padding: '1rem', background: 'rgba(239, 68, 68, 0.05)', borderRadius: '8px', border: '1px solid rgba(239, 68, 68, 0.1)' }}>
                 <AlertTriangle size={20} color="var(--accent-red)" style={{ flexShrink: 0, marginTop: '2px' }} />
                 <div>
                   <h4 style={{ margin: '0 0 0.5rem 0', color: 'var(--text-primary)' }}>Restarting / Troubleshooting</h4>
-                  <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.9rem' }}>If the server gets stuck or you get a black screen, kill the stuck display and restart it on a new port:</p>
+                  <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.9rem' }}>If the VNC session drops, freezes, or shows a black screen, clean stale locks, restart on display <code>:1</code> (port <code>5901</code>), and check the log if it exits:</p>
                   
                   <CodeBlock 
                     title="bash"
-                    code={`# 1. Kill any existing VNC servers
-vncserver -kill :* 2>/dev/null
+                    code={`# 1. Kill existing VNC servers and remove stale :1 lock files
+vncserver -kill :* 2>/dev/null || true
+rm -f /tmp/.X1-lock /tmp/.X11-unix/X1 2>/dev/null || true
 
-# 2. Start a fresh, secure VNC server on display :1 (port 5901)
-vncserver :1 -SecurityTypes None -geometry 1280x720 -depth 24 -localhost yes`}
+# 2. Restart TigerVNC on display :1 (port 5901) with explicit xstartup
+vncserver :1 -xstartup ~/.vnc/xstartup -SecurityTypes None -geometry 1280x720 -depth 24 -localhost yes
+
+# 3. Verify it stayed running (otherwise inspect the log)
+sleep 2 && ss -tlnp | grep 5901 || tail -n 30 ~/.vnc/*.log`}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '1rem', marginTop: '1.25rem', padding: '1rem', background: 'rgba(245, 158, 11, 0.06)', borderRadius: '8px', border: '1px solid rgba(245, 158, 11, 0.2)' }}>
+                <Trash2 size={20} color="var(--accent-amber)" style={{ flexShrink: 0, marginTop: '2px' }} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <h4 style={{ margin: '0 0 0.5rem 0', color: 'var(--text-primary)' }}>Uninstall / Remove GUI &amp; VNC Completely</h4>
+                  <p style={{ margin: '0 0 0.75rem 0', color: 'var(--text-secondary)', fontSize: '0.9rem' }}>Pick the one you installed — each block is ready to copy &amp; paste on its own:</p>
+
+                  <p style={{ margin: '0 0 0.25rem 0', color: 'var(--accent-cyan)', fontSize: '0.8rem', fontFamily: 'var(--font-mono)' }}>Option A — Remove x11vnc (safe on real desktops like Linux Mint / Ubuntu Desktop)</p>
+                  <CodeBlock
+                    title="bash - remove_x11vnc.sh"
+                    code={`pkill x11vnc 2>/dev/null || true
+rm -f ~/x11vnc.log
+sudo apt purge -y x11vnc
+sudo apt autoremove --purge -y
+sudo apt clean`}
+                  />
+
+                  <p style={{ margin: '1rem 0 0.25rem 0', color: 'var(--accent-amber)', fontSize: '0.8rem', fontFamily: 'var(--font-mono)' }}>Option B — Remove virtual XFCE4 + TigerVNC (headless servers only)</p>
+                  <CodeBlock
+                    title="bash - remove_virtual_gui.sh"
+                    code={`vncserver -kill :* 2>/dev/null || true
+rm -rf ~/.vnc /tmp/.X1-lock /tmp/.X11-unix/X1 ~/.config/xfce4 ~/.cache/xfce4
+sudo apt purge -y xfce4 xfce4-goodies dbus-x11 tigervnc-standalone-server
+sudo apt autoremove --purge -y
+sudo apt clean`}
                   />
                 </div>
               </div>
