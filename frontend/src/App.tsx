@@ -23,20 +23,26 @@ import {
 import { usePopup } from './context/PopupContext';
 
 // Lazy-loaded heavy workspaces & modals (keeps login and initial dashboard bundle lightweight)
+const loadTerminalWorkspace = () => import('./components/terminal/TerminalWorkspace');
+const loadBroadcastWorkspace = () => import('./components/broadcast/BroadcastWorkspace');
+const loadTunnelMatrixWorkspace = () => import('./components/network/TunnelMatrixWorkspace');
+const loadGuiGridWorkspace = () => import('./components/desktop/GuiGridWorkspace');
+const loadAdminWorkspace = () => import('./components/admin/AdminWorkspace');
+
 const TerminalWorkspace = lazy(() =>
-  import('./components/terminal/TerminalWorkspace').then((m) => ({ default: m.TerminalWorkspace }))
+  loadTerminalWorkspace().then((m) => ({ default: m.TerminalWorkspace }))
 );
 const BroadcastWorkspace = lazy(() =>
-  import('./components/broadcast/BroadcastWorkspace').then((m) => ({ default: m.BroadcastWorkspace }))
+  loadBroadcastWorkspace().then((m) => ({ default: m.BroadcastWorkspace }))
 );
 const TunnelMatrixWorkspace = lazy(() =>
-  import('./components/network/TunnelMatrixWorkspace').then((m) => ({ default: m.TunnelMatrixWorkspace }))
+  loadTunnelMatrixWorkspace().then((m) => ({ default: m.TunnelMatrixWorkspace }))
 );
 const GuiGridWorkspace = lazy(() =>
-  import('./components/desktop/GuiGridWorkspace').then((m) => ({ default: m.GuiGridWorkspace }))
+  loadGuiGridWorkspace().then((m) => ({ default: m.GuiGridWorkspace }))
 );
 const AdminWorkspace = lazy(() =>
-  import('./components/admin/AdminWorkspace').then((m) => ({ default: m.AdminWorkspace }))
+  loadAdminWorkspace().then((m) => ({ default: m.AdminWorkspace }))
 );
 const ServerModal = lazy(() =>
   import('./components/dashboard/ServerModal').then((m) => ({ default: m.ServerModal }))
@@ -245,6 +251,43 @@ export const App: React.FC = () => {
       return () => clearInterval(tunnelInterval);
     }
   }, [user?.id]);
+
+  // Silently preload lazy workspace chunks during idle time after login
+  // (keeps unauthenticated mobile login fast while making tab switches instant)
+  useEffect(() => {
+    if (!user?.id) return;
+    const isAdminUser = user.role === 'ADMIN';
+    const preload = () => {
+      loadBroadcastWorkspace().catch(() => {});
+      loadTerminalWorkspace().catch(() => {});
+      loadGuiGridWorkspace().catch(() => {});
+      if (showTunnelMatrix) {
+        loadTunnelMatrixWorkspace().catch(() => {});
+      }
+      if (isAdminUser) {
+        loadAdminWorkspace().catch(() => {});
+      }
+    };
+
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      const idleId = w.requestIdleCallback(preload, { timeout: 2500 });
+      return () => w.cancelIdleCallback?.(idleId);
+    }
+    const timer = window.setTimeout(preload, 900);
+    return () => window.clearTimeout(timer);
+  }, [user?.id, user?.role, showTunnelMatrix]);
+
+  const handlePrefetchView = (view: ActiveView) => {
+    if (view === 'broadcast') loadBroadcastWorkspace().catch(() => {});
+    else if (view === 'terminal') loadTerminalWorkspace().catch(() => {});
+    else if (view === 'desktop') loadGuiGridWorkspace().catch(() => {});
+    else if (view === 'network' && showTunnelMatrix) loadTunnelMatrixWorkspace().catch(() => {});
+    else if (view === 'admin' && user?.role === 'ADMIN') loadAdminWorkspace().catch(() => {});
+  };
 
   useEffect(() => {
     if (activeView === 'terminal' || activeView === 'desktop') {
@@ -600,6 +643,7 @@ export const App: React.FC = () => {
         showTunnelMatrix={showTunnelMatrix}
         isSidebarHidden={sidebarMode === 'hidden'}
         onToggleSidebar={handleToggleSidebar}
+        onPrefetchView={handlePrefetchView}
         onOpenAddServer={() => { setEditServer(null); setServerModalOpen(true); }}
         onOpenProfile={() => setProfileModalOpen(true)}
         onLogout={handleLogout}

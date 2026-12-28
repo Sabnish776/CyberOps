@@ -21,6 +21,7 @@ interface NavbarProps {
   showTunnelMatrix?: boolean;
   isSidebarHidden?: boolean;
   onToggleSidebar: () => void;
+  onPrefetchView?: (view: 'dashboard' | 'terminal' | 'broadcast' | 'network' | 'desktop' | 'admin') => void;
   onOpenAddServer: () => void;
   onOpenProfile: () => void;
   onLogout: () => void;
@@ -34,6 +35,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   showTunnelMatrix = true,
   isSidebarHidden = false,
   onToggleSidebar,
+  onPrefetchView,
   onOpenAddServer,
   onOpenProfile,
   onLogout
@@ -73,6 +75,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             className={`btn btn-sm ${activeView === 'broadcast' ? 'btn-primary' : 'btn-outline'}`}
             style={{ border: 'none' }}
+            onMouseEnter={() => onPrefetchView?.('broadcast')}
+            onFocus={() => onPrefetchView?.('broadcast')}
             onClick={() => setActiveView('broadcast')}
           >
             <Radio size={14} />
@@ -83,6 +87,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               className={`btn btn-sm ${activeView === 'network' ? 'btn-primary' : 'btn-outline'}`}
               style={{ border: 'none' }}
+              onMouseEnter={() => onPrefetchView?.('network')}
+              onFocus={() => onPrefetchView?.('network')}
               onClick={() => setActiveView('network')}
             >
               <Share2 size={14} />
@@ -93,6 +99,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             className={`btn btn-sm ${activeView === 'desktop' ? 'btn-primary' : 'btn-outline'}`}
             style={{ border: 'none' }}
+            onMouseEnter={() => onPrefetchView?.('desktop')}
+            onFocus={() => onPrefetchView?.('desktop')}
             onClick={() => setActiveView('desktop')}
           >
             <Monitor size={14} />
@@ -102,6 +110,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             className={`btn btn-sm ${activeView === 'terminal' ? 'btn-primary' : 'btn-outline'}`}
             style={{ border: 'none', position: 'relative' }}
+            onMouseEnter={() => onPrefetchView?.('terminal')}
+            onFocus={() => onPrefetchView?.('terminal')}
             onClick={() => setActiveView('terminal')}
           >
             <Terminal size={14} />
@@ -127,6 +137,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               className={`btn btn-sm ${activeView === 'admin' ? 'btn-primary' : 'btn-outline'}`}
               style={{ border: 'none' }}
+              onMouseEnter={() => onPrefetchView?.('admin')}
+              onFocus={() => onPrefetchView?.('admin')}
               onClick={() => setActiveView('admin')}
             >
               <Shield size={14} />
