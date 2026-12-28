@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Terminal,
   FolderTree,
@@ -54,6 +54,18 @@ export const ServerCard: React.FC<ServerCardProps> = ({
   const [testResult, setTestResult] = useState<ConnectionTestResult | null>(null);
   const [showMenu, setShowMenu] = useState(false);
   const [connecting, setConnecting] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showMenu) return;
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setShowMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [showMenu]);
 
   const handleConnectClick = async () => {
     setConnecting(true);
@@ -116,17 +128,17 @@ export const ServerCard: React.FC<ServerCardProps> = ({
   // 1. List View Mode (Horizontal Row)
   if (viewMode === 'list') {
     return (
-      <div className="server-list-row">
+      <div className={`server-list-row ${showMenu ? 'menu-open' : ''}`}>
         <div className="server-row-primary">
-          <div className="server-row-status">
-            {renderStatusIndicator()}
-          </div>
-
           <div className="server-row-name-group">
             <span className="server-row-name">{server.name}</span>
             {server.groupName && (
               <span className="group-badge-pill">{server.groupName}</span>
             )}
+          </div>
+
+          <div className="server-row-status">
+            {renderStatusIndicator()}
           </div>
 
           <div className="server-row-endpoint">
@@ -211,11 +223,12 @@ export const ServerCard: React.FC<ServerCardProps> = ({
             <Monitor size={13} color="var(--accent-indigo)" />
           </button>
 
-          <div style={{ position: 'relative' }}>
+          <div ref={menuRef} style={{ position: 'relative' }}>
             <button
+              type="button"
               className="btn btn-outline btn-icon"
               style={{ padding: '4px', border: 'none' }}
-              onClick={() => setShowMenu(!showMenu)}
+              onClick={() => setShowMenu((prev) => !prev)}
             >
               <MoreVertical size={15} />
             </button>
@@ -224,18 +237,18 @@ export const ServerCard: React.FC<ServerCardProps> = ({
                 style={{
                   position: 'absolute',
                   right: 0,
-                  top: '100%',
-                  background: '#1e293b',
-                  border: '1px solid var(--border-subtle)',
+                  top: 'calc(100% + 4px)',
+                  background: '#0f172a',
+                  border: '1px solid rgba(0, 240, 255, 0.28)',
                   borderRadius: '8px',
                   padding: '4px',
-                  zIndex: 30,
-                  minWidth: '120px',
+                  zIndex: 50,
+                  minWidth: '128px',
                   boxShadow: 'var(--shadow-lg)'
                 }}
-                onMouseLeave={() => setShowMenu(false)}
               >
                 <button
+                  type="button"
                   className="sidebar-item"
                   style={{ width: '100%', border: 'none', background: 'transparent', textAlign: 'left', padding: '6px 10px' }}
                   onClick={() => { setShowMenu(false); onEdit(server); }}
@@ -244,6 +257,7 @@ export const ServerCard: React.FC<ServerCardProps> = ({
                   <span>Edit</span>
                 </button>
                 <button
+                  type="button"
                   className="sidebar-item"
                   style={{ width: '100%', border: 'none', background: 'transparent', textAlign: 'left', padding: '6px 10px', color: '#ef4444' }}
                   onClick={() => { setShowMenu(false); onDelete(server); }}
@@ -261,7 +275,7 @@ export const ServerCard: React.FC<ServerCardProps> = ({
 
   // 2. Grid and Compact View Modes
   return (
-    <div className={`server-card ${viewMode === 'compact' ? 'server-card-compact' : ''}`}>
+    <div className={`server-card ${viewMode === 'compact' ? 'server-card-compact' : ''} ${showMenu ? 'menu-open' : ''}`}>
       <div className="server-card-header">
         <div className="server-info">
           <h3>
@@ -287,11 +301,12 @@ export const ServerCard: React.FC<ServerCardProps> = ({
           </div>
         </div>
 
-        <div style={{ position: 'relative' }}>
+        <div ref={menuRef} style={{ position: 'relative' }}>
           <button
+            type="button"
             className="btn btn-outline btn-icon"
             style={{ padding: '4px', border: 'none' }}
-            onClick={() => setShowMenu(!showMenu)}
+            onClick={() => setShowMenu((prev) => !prev)}
           >
             <MoreVertical size={16} />
           </button>
@@ -301,18 +316,18 @@ export const ServerCard: React.FC<ServerCardProps> = ({
               style={{
                 position: 'absolute',
                 right: 0,
-                top: '100%',
-                background: '#1e293b',
-                border: '1px solid var(--border-subtle)',
+                top: 'calc(100% + 4px)',
+                background: '#0f172a',
+                border: '1px solid rgba(0, 240, 255, 0.28)',
                 borderRadius: '8px',
                 padding: '4px',
-                zIndex: 30,
-                minWidth: '120px',
+                zIndex: 50,
+                minWidth: '128px',
                 boxShadow: 'var(--shadow-lg)'
               }}
-              onMouseLeave={() => setShowMenu(false)}
             >
               <button
+                type="button"
                 className="sidebar-item"
                 style={{ width: '100%', border: 'none', background: 'transparent', textAlign: 'left', padding: '6px 10px' }}
                 onClick={() => { setShowMenu(false); onEdit(server); }}
@@ -321,6 +336,7 @@ export const ServerCard: React.FC<ServerCardProps> = ({
                 <span>Edit</span>
               </button>
               <button
+                type="button"
                 className="sidebar-item"
                 style={{ width: '100%', border: 'none', background: 'transparent', textAlign: 'left', padding: '6px 10px', color: '#ef4444' }}
                 onClick={() => { setShowMenu(false); onDelete(server); }}

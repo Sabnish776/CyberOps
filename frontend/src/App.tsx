@@ -1,27 +1,80 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, Suspense, lazy } from 'react';
 import { Navbar } from './components/layout/Navbar';
 import { CyberHUD } from './components/layout/CyberHUD';
-import { CommandPalette } from './components/layout/CommandPalette';
 import { ServerCard } from './components/dashboard/ServerCard';
-import { ServerModal } from './components/dashboard/ServerModal';
-import { TerminalWorkspace } from './components/terminal/TerminalWorkspace';
-import { FileManagerModal } from './components/sftp/FileManagerModal';
-import { MonitoringModal } from './components/monitoring/MonitoringModal';
-import { TunnelManagerModal } from './components/tunnels/TunnelManagerModal';
-import { DatabaseConsoleModal } from './components/database/DatabaseConsoleModal';
-import { SecurityChallengeModal } from './components/common/SecurityChallengeModal';
-import { RemoteDesktopModal } from './components/desktop/RemoteDesktopModal';
-import { ServiceManagerModal } from './components/services/ServiceManagerModal';
-import { BroadcastWorkspace } from './components/broadcast/BroadcastWorkspace';
-import { TunnelMatrixWorkspace } from './components/network/TunnelMatrixWorkspace';
-import { GuiGridWorkspace } from './components/desktop/GuiGridWorkspace';
 import { AuthModal } from './components/auth/AuthModal';
-import { ProfileModal } from './components/auth/ProfileModal';
-import { AdminWorkspace } from './components/admin/AdminWorkspace';
 import { api, authStorage, isLocalDeployment } from './api/client';
 import { User, ServerProfile, TerminalTabItem, ServerCreateInput, ServerStatusInfo } from './types';
-import { Search, Server, Plus, Layers, Tag as TagIcon, Trash2, LayoutGrid, List, Rows, RefreshCw } from 'lucide-react';
+import {
+  Search,
+  Server,
+  Plus,
+  Layers,
+  Tag as TagIcon,
+  Trash2,
+  LayoutGrid,
+  List,
+  Rows,
+  RefreshCw,
+  PanelLeftClose,
+  PanelLeftOpen,
+  X
+} from 'lucide-react';
 import { usePopup } from './context/PopupContext';
+
+// Lazy-loaded heavy workspaces & modals (keeps login and initial dashboard bundle lightweight)
+const TerminalWorkspace = lazy(() =>
+  import('./components/terminal/TerminalWorkspace').then((m) => ({ default: m.TerminalWorkspace }))
+);
+const BroadcastWorkspace = lazy(() =>
+  import('./components/broadcast/BroadcastWorkspace').then((m) => ({ default: m.BroadcastWorkspace }))
+);
+const TunnelMatrixWorkspace = lazy(() =>
+  import('./components/network/TunnelMatrixWorkspace').then((m) => ({ default: m.TunnelMatrixWorkspace }))
+);
+const GuiGridWorkspace = lazy(() =>
+  import('./components/desktop/GuiGridWorkspace').then((m) => ({ default: m.GuiGridWorkspace }))
+);
+const AdminWorkspace = lazy(() =>
+  import('./components/admin/AdminWorkspace').then((m) => ({ default: m.AdminWorkspace }))
+);
+const ServerModal = lazy(() =>
+  import('./components/dashboard/ServerModal').then((m) => ({ default: m.ServerModal }))
+);
+const FileManagerModal = lazy(() =>
+  import('./components/sftp/FileManagerModal').then((m) => ({ default: m.FileManagerModal }))
+);
+const MonitoringModal = lazy(() =>
+  import('./components/monitoring/MonitoringModal').then((m) => ({ default: m.MonitoringModal }))
+);
+const TunnelManagerModal = lazy(() =>
+  import('./components/tunnels/TunnelManagerModal').then((m) => ({ default: m.TunnelManagerModal }))
+);
+const DatabaseConsoleModal = lazy(() =>
+  import('./components/database/DatabaseConsoleModal').then((m) => ({ default: m.DatabaseConsoleModal }))
+);
+const ServiceManagerModal = lazy(() =>
+  import('./components/services/ServiceManagerModal').then((m) => ({ default: m.ServiceManagerModal }))
+);
+const RemoteDesktopModal = lazy(() =>
+  import('./components/desktop/RemoteDesktopModal').then((m) => ({ default: m.RemoteDesktopModal }))
+);
+const ProfileModal = lazy(() =>
+  import('./components/auth/ProfileModal').then((m) => ({ default: m.ProfileModal }))
+);
+const CommandPalette = lazy(() =>
+  import('./components/layout/CommandPalette').then((m) => ({ default: m.CommandPalette }))
+);
+
+type ActiveView = 'dashboard' | 'terminal' | 'broadcast' | 'network' | 'desktop' | 'admin';
+type SidebarMode = 'expanded' | 'collapsed' | 'hidden';
+
+const WorkspaceFallback: React.FC<{ label?: string }> = ({ label = 'Loading module...' }) => (
+  <div className="workspace-loader">
+    <div className="workspace-loader-spinner" />
+    <span>{label}</span>
+  </div>
+);
 
 export const App: React.FC = () => {
   const popup = usePopup();
@@ -46,8 +99,31 @@ export const App: React.FC = () => {
     localStorage.setItem('server_view_mode', mode);
   };
 
+  // Sidebar state (desktop shrink/hide + mobile drawer)
+  const [sidebarMode, setSidebarMode] = useState<SidebarMode>(() => {
+    const saved = localStorage.getItem('sidebar_mode');
+    return (saved === 'collapsed' || saved === 'hidden') ? saved : 'expanded';
+  });
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState<boolean>(false);
+
+  const updateSidebarMode = (mode: SidebarMode) => {
+    setSidebarMode(mode);
+    localStorage.setItem('sidebar_mode', mode);
+  };
+
+  const handleToggleSidebar = () => {
+    if (window.innerWidth <= 768) {
+      setMobileSidebarOpen((prev) => !prev);
+    } else if (sidebarMode === 'hidden') {
+      updateSidebarMode('expanded');
+    } else {
+      updateSidebarMode('hidden');
+    }
+  };
+
   // Filtering & View state
-  const [activeView, setActiveView] = useState<'dashboard' | 'terminal' | 'broadcast' | 'network' | 'desktop' | 'admin'>('dashboard');
+  const [activeView, setActiveView] = useState<ActiveView>('dashboard');
+  const [visitedViews, setVisitedViews] = useState<Set<ActiveView>>(() => new Set(['dashboard']));
   const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -76,12 +152,21 @@ export const App: React.FC = () => {
   const [commandPaletteOpen, setCommandPaletteOpen] = useState<boolean>(false);
   const [activeTunnelsCount, setActiveTunnelsCount] = useState<number>(0);
 
+  // Track visited views so heavy workspaces lazy-load only when opened and stay mounted after
+  useEffect(() => {
+    setVisitedViews((prev) => {
+      if (prev.has(activeView)) return prev;
+      const next = new Set(prev);
+      next.add(activeView);
+      return next;
+    });
+  }, [activeView]);
+
   const handleCheckAllServers = async (serverList?: ServerProfile[]) => {
     const targets = serverList || servers;
     if (!targets || targets.length === 0) return;
 
     setIsCheckingAll(true);
-    // 1. Immediately set status to CHECKING for all targets
     setServerStatuses((prev) => {
       const next = { ...prev };
       targets.forEach((s) => {
@@ -90,7 +175,6 @@ export const App: React.FC = () => {
       return next;
     });
 
-    // 2. Simultaneously check connection for all servers in parallel
     await Promise.allSettled(
       targets.map(async (server) => {
         try {
@@ -131,7 +215,6 @@ export const App: React.FC = () => {
       setServers(serverList);
       setGroups(groupList);
       setTags(tagList);
-      // Automatically check connection for all servers live on page refresh / load
       handleCheckAllServers(serverList);
     } catch (err) {
       console.error('Failed to load servers', err);
@@ -172,26 +255,7 @@ export const App: React.FC = () => {
         window.dispatchEvent(new Event('resize'));
       }, 50);
     }
-  }, [activeView]);
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setCommandPaletteOpen((prev) => !prev);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
-
-  const toggleScanlines = () => {
-    setScanlinesEnabled((prev) => {
-      const next = !prev;
-      localStorage.setItem('scanlines', String(next));
-      return next;
-    });
-  };
+  }, [activeView, sidebarMode]);
 
   useEffect(() => {
     if (activeView === 'admin' && user?.role !== 'ADMIN') {
@@ -201,12 +265,84 @@ export const App: React.FC = () => {
     }
   }, [activeView, user?.role, showTunnelMatrix]);
 
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        if (!user) return;
+        e.preventDefault();
+        setCommandPaletteOpen((prev) => !prev);
+      } else if (e.key === 'Escape' && mobileSidebarOpen) {
+        setMobileSidebarOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [user, mobileSidebarOpen]);
+
+  // Compute server counts per group and hide any group with 0 servers
+  const groupCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    servers.forEach((s) => {
+      if (s.groupName) {
+        counts[s.groupName] = (counts[s.groupName] || 0) + 1;
+      }
+    });
+    return counts;
+  }, [servers]);
+
+  const visibleGroups = useMemo(
+    () => groups.filter((g) => (groupCounts[g] || 0) > 0),
+    [groups, groupCounts]
+  );
+
+  // Compute server counts per tag and hide any tag with 0 servers
+  const tagCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    servers.forEach((s) => {
+      (s.tags || []).forEach((t) => {
+        counts[t] = (counts[t] || 0) + 1;
+      });
+    });
+    return counts;
+  }, [servers]);
+
+  const visibleTags = useMemo(
+    () => tags.filter((t) => (tagCounts[t] || 0) > 0),
+    [tags, tagCounts]
+  );
+
+  // Clear selectedGroup/selectedTag automatically if they drop to 0 servers
+  useEffect(() => {
+    if (selectedGroup && !visibleGroups.includes(selectedGroup)) {
+      setSelectedGroup(null);
+    }
+  }, [selectedGroup, visibleGroups]);
+
+  useEffect(() => {
+    if (selectedTag && !visibleTags.includes(selectedTag)) {
+      setSelectedTag(null);
+    }
+  }, [selectedTag, visibleTags]);
+
+  const toggleScanlines = () => {
+    setScanlinesEnabled((prev) => {
+      const next = !prev;
+      localStorage.setItem('scanlines', String(next));
+      return next;
+    });
+  };
+
   const handleLogout = async () => {
     await api.auth.logout();
     setProfileModalOpen(false);
+    setMobileSidebarOpen(false);
+    setCommandPaletteOpen(false);
     setActiveView('dashboard');
+    setVisitedViews(new Set(['dashboard']));
     setUser(null);
     setServers([]);
+    setGroups([]);
+    setTags([]);
     setTerminalTabs([]);
     setActiveTabId(null);
   };
@@ -328,7 +464,6 @@ export const App: React.FC = () => {
     try {
       await api.servers.delete(server.id);
       fetchServers();
-      // Remove any open terminal tabs for this server
       setTerminalTabs((prev) => prev.filter((t) => t.serverId !== server.id));
     } catch (err: any) {
       await popup.alert({
@@ -393,7 +528,7 @@ export const App: React.FC = () => {
             Remove tag <span className="tag-badge" style={{ verticalAlign: 'middle' }}>#{tagName}</span> from <strong>{serverName}</strong>?
           </p>
           <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-            The tag will remain saved in your system for other servers.
+            If no other server uses this tag, it will be deleted automatically.
           </p>
         </div>
       ),
@@ -416,6 +551,20 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleSelectGroup = (grp: string | null) => {
+    setSelectedGroup(grp);
+    if (window.innerWidth <= 768) {
+      setMobileSidebarOpen(false);
+    }
+  };
+
+  const handleSelectTag = (tag: string | null) => {
+    setSelectedTag(tag);
+    if (window.innerWidth <= 768) {
+      setMobileSidebarOpen(false);
+    }
+  };
+
   // Filtered servers
   const filteredServers = servers.filter((s) => {
     const matchesSearch =
@@ -429,10 +578,23 @@ export const App: React.FC = () => {
     return matchesSearch && matchesGroup && matchesTag;
   });
 
+  // Render ONLY the lightweight login screen before authentication
+  // (avoids mounting heavy dashboard layers and mobile GPU backdrop-filter bugs)
+  if (!user) {
+    return <AuthModal onSuccess={(u) => setUser(u)} />;
+  }
+
+  const isCollapsed = sidebarMode === 'collapsed' && !mobileSidebarOpen;
+  const sidebarClasses = [
+    'sidebar',
+    sidebarMode === 'collapsed' ? 'collapsed' : '',
+    sidebarMode === 'hidden' ? 'hidden-desktop' : '',
+    mobileSidebarOpen ? 'mobile-open' : ''
+  ].filter(Boolean).join(' ');
+
   return (
     <div className="app-container">
       {scanlinesEnabled && <div className="scanlines-overlay" />}
-      {!user && <AuthModal onSuccess={(u) => setUser(u)} />}
 
       <CyberHUD
         activeTabsCount={terminalTabs.length}
@@ -446,77 +608,146 @@ export const App: React.FC = () => {
         user={user}
         activeTabs={terminalTabs}
         activeView={activeView}
-        setActiveView={setActiveView}
+        setActiveView={(v) => {
+          setActiveView(v);
+          setMobileSidebarOpen(false);
+        }}
         showTunnelMatrix={showTunnelMatrix}
+        isSidebarHidden={sidebarMode === 'hidden'}
+        onToggleSidebar={handleToggleSidebar}
         onOpenAddServer={() => { setEditServer(null); setServerModalOpen(true); }}
         onOpenProfile={() => setProfileModalOpen(true)}
         onLogout={handleLogout}
       />
 
       <div className="main-layout">
-        {/* Sidebar */}
-        <aside className="sidebar">
-          <div>
-            <div className="sidebar-title">Server Groups</div>
+        {/* Mobile drawer backdrop */}
+        {mobileSidebarOpen && (
+          <div
+            className="sidebar-backdrop"
+            onClick={() => setMobileSidebarOpen(false)}
+          />
+        )}
+
+        {/* Left Sidebar (shrinkable, hideable on desktop; drawer on mobile) */}
+        <aside className={sidebarClasses}>
+          <div className="sidebar-controls-row">
+            {!isCollapsed && (
+              <span className="sidebar-panel-label">Workspace</span>
+            )}
+            <div className="sidebar-control-buttons">
+              <button
+                type="button"
+                className="sidebar-ctrl-btn sidebar-desktop-only"
+                onClick={() => updateSidebarMode(sidebarMode === 'collapsed' ? 'expanded' : 'collapsed')}
+                title={sidebarMode === 'collapsed' ? 'Expand sidebar' : 'Shrink sidebar'}
+                aria-label={sidebarMode === 'collapsed' ? 'Expand sidebar' : 'Shrink sidebar'}
+              >
+                {sidebarMode === 'collapsed' ? <PanelLeftOpen size={14} /> : <PanelLeftClose size={14} />}
+              </button>
+              <button
+                type="button"
+                className="sidebar-ctrl-btn"
+                onClick={() => {
+                  if (mobileSidebarOpen) {
+                    setMobileSidebarOpen(false);
+                  } else {
+                    updateSidebarMode('hidden');
+                  }
+                }}
+                title={mobileSidebarOpen ? 'Close sidebar' : 'Hide sidebar'}
+                aria-label={mobileSidebarOpen ? 'Close sidebar' : 'Hide sidebar'}
+              >
+                <X size={14} />
+              </button>
+            </div>
+          </div>
+
+          <div className="sidebar-section">
+            {!isCollapsed && <div className="sidebar-title">Server Groups</div>}
             <div
               className={`sidebar-item ${selectedGroup === null ? 'active' : ''}`}
-              onClick={() => setSelectedGroup(null)}
+              onClick={() => handleSelectGroup(null)}
+              title={`All Servers (${servers.length})`}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div className="sidebar-item-label">
                 <Layers size={14} />
-                <span>All Servers</span>
+                {!isCollapsed && <span>All Servers</span>}
               </div>
-              <span className="badge-count">{servers.length}</span>
+              {!isCollapsed && <span className="badge-count">{servers.length}</span>}
             </div>
 
-            {groups.map((grp) => {
-              const count = servers.filter((s) => s.groupName === grp).length;
+            {visibleGroups.map((grp) => {
+              const count = groupCounts[grp] || 0;
               return (
                 <div
                   key={grp}
                   className={`sidebar-item ${selectedGroup === grp ? 'active' : ''}`}
-                  onClick={() => setSelectedGroup(grp)}
+                  onClick={() => handleSelectGroup(grp)}
+                  title={`${grp} (${count})`}
                 >
-                  <span>{grp}</span>
-                  <span className="badge-count">{count}</span>
+                  {isCollapsed ? (
+                    <span className="sidebar-collapsed-initial">{grp.slice(0, 2).toUpperCase()}</span>
+                  ) : (
+                    <>
+                      <span className="sidebar-item-text">{grp}</span>
+                      <span className="badge-count">{count}</span>
+                    </>
+                  )}
                 </div>
               );
             })}
           </div>
 
-          {tags.length > 0 && (
-            <div>
-              <div className="sidebar-title">Tags</div>
+          {visibleTags.length > 0 && (
+            <div className="sidebar-section">
+              {!isCollapsed && <div className="sidebar-title">Tags</div>}
               <div
                 className={`sidebar-item ${selectedTag === null ? 'active' : ''}`}
-                onClick={() => setSelectedTag(null)}
+                onClick={() => handleSelectTag(null)}
+                title="All Tags"
               >
-                <span>All Tags</span>
-              </div>
-              {tags.map((t) => (
-                <div
-                  key={t}
-                  className={`sidebar-item sidebar-tag-item ${selectedTag === t ? 'active' : ''}`}
-                  onClick={() => setSelectedTag(t === selectedTag ? null : t)}
-                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    <TagIcon size={12} />
-                    <span>#{t}</span>
-                  </div>
-                  <button
-                    type="button"
-                    className="sidebar-tag-delete-btn"
-                    title={`Delete tag #${t} globally (removes from all servers)`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleDeleteGlobalTag(t);
-                    }}
-                  >
-                    <Trash2 size={12} />
-                  </button>
+                <div className="sidebar-item-label">
+                  <TagIcon size={13} />
+                  {!isCollapsed && <span>All Tags</span>}
                 </div>
-              ))}
+              </div>
+              {visibleTags.map((t) => {
+                const count = tagCounts[t] || 0;
+                return (
+                  <div
+                    key={t}
+                    className={`sidebar-item sidebar-tag-item ${selectedTag === t ? 'active' : ''}`}
+                    onClick={() => handleSelectTag(t === selectedTag ? null : t)}
+                    title={`#${t} (${count})`}
+                  >
+                    {isCollapsed ? (
+                      <span className="sidebar-collapsed-initial">#</span>
+                    ) : (
+                      <>
+                        <div className="sidebar-item-label">
+                          <TagIcon size={12} />
+                          <span className="sidebar-item-text">#{t}</span>
+                        </div>
+                        <div className="sidebar-tag-actions">
+                          <span className="badge-count">{count}</span>
+                          <button
+                            type="button"
+                            className="sidebar-tag-delete-btn"
+                            title={`Delete tag #${t} globally (removes from all servers)`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDeleteGlobalTag(t);
+                            }}
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </aside>
@@ -559,7 +790,7 @@ export const App: React.FC = () => {
               </div>
 
               <button
-                className="btn btn-primary"
+                className="btn btn-primary dashboard-add-btn"
                 onClick={() => { setEditServer(null); setServerModalOpen(true); }}
               >
                 <Plus size={16} />
@@ -573,7 +804,7 @@ export const App: React.FC = () => {
                 <input
                   type="text"
                   className="search-input"
-                  placeholder="Search by server name, host IP, or user... (Ctrl+K for Command Palette)"
+                  placeholder="Search by server name, host IP, or user... (Ctrl+K)"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
@@ -615,7 +846,7 @@ export const App: React.FC = () => {
               <div
                 style={{
                   textAlign: 'center',
-                  padding: '4rem 2rem',
+                  padding: '3rem 1.5rem',
                   background: 'var(--bg-card)',
                   borderRadius: '16px',
                   border: '1px dashed var(--border-subtle)'
@@ -659,43 +890,51 @@ export const App: React.FC = () => {
           </div>
 
           {/* Cluster Broadcast Shell View */}
-          <div
-            className="broadcast-container"
-            style={{
-              display: activeView === 'broadcast' ? 'block' : 'none'
-            }}
-          >
-            <BroadcastWorkspace
-              servers={servers}
-              serverStatuses={serverStatuses}
-              onOpenTerminal={(server) => {
-                handleConnect(server);
-                setActiveView('terminal');
-              }}
-            />
-          </div>
+          {visitedViews.has('broadcast') && (
+            <div
+              className="broadcast-container"
+              style={{ display: activeView === 'broadcast' ? 'block' : 'none' }}
+            >
+              <Suspense fallback={<WorkspaceFallback label="Loading Broadcast Shell..." />}>
+                <BroadcastWorkspace
+                  servers={servers}
+                  serverStatuses={serverStatuses}
+                  onOpenTerminal={(server) => {
+                    handleConnect(server);
+                    setActiveView('terminal');
+                  }}
+                />
+              </Suspense>
+            </div>
+          )}
 
-          <div
-            style={{
-              display: activeView === 'terminal' ? 'flex' : 'none',
-              flex: 1,
-              flexDirection: 'column',
-              height: '100%',
-              width: '100%',
-              overflow: 'hidden'
-            }}
-          >
-            <TerminalWorkspace
-              tabs={terminalTabs}
-              activeTabId={activeTabId}
-              onSelectTab={(id) => setActiveTabId(id)}
-              onCloseTab={handleCloseTab}
-              onNewConnection={() => setActiveView('dashboard')}
-              onTabStatusChange={handleTabStatusChange}
-            />
-          </div>
+          {/* Terminal Workspace View */}
+          {visitedViews.has('terminal') && (
+            <div
+              style={{
+                display: activeView === 'terminal' ? 'flex' : 'none',
+                flex: 1,
+                flexDirection: 'column',
+                height: '100%',
+                width: '100%',
+                overflow: 'hidden'
+              }}
+            >
+              <Suspense fallback={<WorkspaceFallback label="Loading Terminal Engine..." />}>
+                <TerminalWorkspace
+                  tabs={terminalTabs}
+                  activeTabId={activeTabId}
+                  onSelectTab={(id) => setActiveTabId(id)}
+                  onCloseTab={handleCloseTab}
+                  onNewConnection={() => setActiveView('dashboard')}
+                  onTabStatusChange={handleTabStatusChange}
+                />
+              </Suspense>
+            </div>
+          )}
+
           {/* Tunnel Matrix View (local deployments only) */}
-          {showTunnelMatrix && (
+          {showTunnelMatrix && visitedViews.has('network') && (
             <div
               style={{
                 display: activeView === 'network' ? 'flex' : 'none',
@@ -706,115 +945,140 @@ export const App: React.FC = () => {
                 overflow: 'hidden'
               }}
             >
-              <TunnelMatrixWorkspace servers={servers} isVisible={activeView === 'network'} />
+              <Suspense fallback={<WorkspaceFallback label="Loading Tunnel Matrix..." />}>
+                <TunnelMatrixWorkspace servers={servers} isVisible={activeView === 'network'} />
+              </Suspense>
             </div>
           )}
 
           {/* Desktop Grid View */}
-          <div
-            style={{
-              display: activeView === 'desktop' ? 'flex' : 'none',
-              flex: 1,
-              flexDirection: 'column',
-              height: '100%',
-              width: '100%',
-              overflow: 'hidden',
-              background: 'var(--bg-main)'
-            }}
-          >
-            <GuiGridWorkspace servers={filteredServers} isVisible={activeView === 'desktop'} />
-          </div>
-
-          {/* Admin Console View */}
-          {user?.role === 'ADMIN' && (
+          {visitedViews.has('desktop') && (
             <div
-              className="dashboard-container"
               style={{
-                display: activeView === 'admin' ? 'block' : 'none'
+                display: activeView === 'desktop' ? 'flex' : 'none',
+                flex: 1,
+                flexDirection: 'column',
+                height: '100%',
+                width: '100%',
+                overflow: 'hidden',
+                background: 'var(--bg-main)'
               }}
             >
-              <AdminWorkspace currentUser={user} isVisible={activeView === 'admin'} />
+              <Suspense fallback={<WorkspaceFallback label="Loading Remote Desktop..." />}>
+                <GuiGridWorkspace servers={filteredServers} isVisible={activeView === 'desktop'} />
+              </Suspense>
             </div>
           )}
 
+          {/* Admin Console View */}
+          {user.role === 'ADMIN' && visitedViews.has('admin') && (
+            <div
+              className="dashboard-container"
+              style={{ display: activeView === 'admin' ? 'block' : 'none' }}
+            >
+              <Suspense fallback={<WorkspaceFallback label="Loading Admin Console..." />}>
+                <AdminWorkspace currentUser={user} isVisible={activeView === 'admin'} />
+              </Suspense>
+            </div>
+          )}
         </main>
       </div>
 
-      {/* Modals */}
-      <ServerModal
-        isOpen={serverModalOpen}
-        onClose={() => { setServerModalOpen(false); setEditServer(null); }}
-        onSubmit={handleSaveServer}
-        editServer={editServer}
-      />
+      {/* Lazy Modals (loaded only when opened) */}
+      <Suspense fallback={null}>
+        {serverModalOpen && (
+          <ServerModal
+            isOpen={serverModalOpen}
+            onClose={() => { setServerModalOpen(false); setEditServer(null); }}
+            onSubmit={handleSaveServer}
+            editServer={editServer}
+          />
+        )}
 
-      <FileManagerModal
-        server={sftpServer}
-        isOpen={!!sftpServer}
-        onClose={() => setSftpServer(null)}
-      />
+        {sftpServer && (
+          <FileManagerModal
+            server={sftpServer}
+            isOpen={!!sftpServer}
+            onClose={() => setSftpServer(null)}
+          />
+        )}
 
-      <MonitoringModal
-        server={monitorServer}
-        isOpen={!!monitorServer}
-        onClose={() => setMonitorServer(null)}
-      />
+        {monitorServer && (
+          <MonitoringModal
+            server={monitorServer}
+            isOpen={!!monitorServer}
+            onClose={() => setMonitorServer(null)}
+          />
+        )}
 
-      <TunnelManagerModal
-        server={tunnelServer}
-        isOpen={!!tunnelServer}
-        onClose={() => { setTunnelServer(null); setTunnelPreset(null); }}
-        onTunnelChanged={fetchTunnelsCount}
-        initialPreset={tunnelPreset}
-      />
+        {tunnelServer && (
+          <TunnelManagerModal
+            server={tunnelServer}
+            isOpen={!!tunnelServer}
+            onClose={() => { setTunnelServer(null); setTunnelPreset(null); }}
+            onTunnelChanged={fetchTunnelsCount}
+            initialPreset={tunnelPreset}
+          />
+        )}
 
-      <DatabaseConsoleModal
-        server={databaseServer}
-        isOpen={!!databaseServer}
-        onClose={() => { setDatabaseServer(null); setDatabasePreset(null); }}
-        initialServiceType={databasePreset?.type}
-        initialPort={databasePreset?.port}
-      />
+        {databaseServer && (
+          <DatabaseConsoleModal
+            server={databaseServer}
+            isOpen={!!databaseServer}
+            onClose={() => { setDatabaseServer(null); setDatabasePreset(null); }}
+            initialServiceType={databasePreset?.type}
+            initialPort={databasePreset?.port}
+          />
+        )}
 
-      <ServiceManagerModal
-        key={serviceServer ? `svc-modal-${serviceServer.id}` : 'svc-modal-none'}
-        server={serviceServer}
-        isOpen={!!serviceServer}
-        onClose={() => setServiceServer(null)}
-        onConnectWithCommand={handleConnectWithCommand}
-        onOpenTunnel={handleOpenTunnelFromService}
-        onOpenDatabaseConsole={handleOpenDatabaseFromService}
-      />
+        {serviceServer && (
+          <ServiceManagerModal
+            key={`svc-modal-${serviceServer.id}`}
+            server={serviceServer}
+            isOpen={!!serviceServer}
+            onClose={() => setServiceServer(null)}
+            onConnectWithCommand={handleConnectWithCommand}
+            onOpenTunnel={handleOpenTunnelFromService}
+            onOpenDatabaseConsole={handleOpenDatabaseFromService}
+          />
+        )}
 
-      <RemoteDesktopModal
-        server={desktopServer}
-        isOpen={!!desktopServer}
-        onClose={() => setDesktopServer(null)}
-      />
+        {desktopServer && (
+          <RemoteDesktopModal
+            server={desktopServer}
+            isOpen={!!desktopServer}
+            onClose={() => setDesktopServer(null)}
+          />
+        )}
 
-      <ProfileModal
-        isOpen={profileModalOpen}
-        user={user}
-        onClose={() => setProfileModalOpen(false)}
-        onUserUpdated={(updatedUser) => setUser(updatedUser)}
-      />
+        {profileModalOpen && (
+          <ProfileModal
+            isOpen={profileModalOpen}
+            user={user}
+            onClose={() => setProfileModalOpen(false)}
+            onUserUpdated={(updatedUser) => setUser(updatedUser)}
+          />
+        )}
 
-      <CommandPalette
-        isOpen={commandPaletteOpen}
-        onClose={() => setCommandPaletteOpen(false)}
-        servers={servers}
-        isAdmin={user?.role === 'ADMIN'}
-        onSelectServerConnect={handleConnect}
-        onSelectServerServices={(s) => setServiceServer(s)}
-        onSelectServerTunnels={(s) => setTunnelServer(s)}
-        onSelectServerDatabase={(s) => setDatabaseServer(s)}
-        onSelectServerSftp={(s) => setSftpServer(s)}
-        onSelectServerMonitoring={(s) => setMonitorServer(s)}
-        onOpenAddServer={() => { setEditServer(null); setServerModalOpen(true); }}
-        onOpenProfile={() => setProfileModalOpen(true)}
-        onSwitchView={(v) => setActiveView(v)}
-        onToggleScanlines={toggleScanlines}
-      />
+        {commandPaletteOpen && (
+          <CommandPalette
+            isOpen={commandPaletteOpen}
+            onClose={() => setCommandPaletteOpen(false)}
+            servers={servers}
+            isAdmin={user.role === 'ADMIN'}
+            onSelectServerConnect={handleConnect}
+            onSelectServerServices={(s) => setServiceServer(s)}
+            onSelectServerTunnels={(s) => setTunnelServer(s)}
+            onSelectServerDatabase={(s) => setDatabaseServer(s)}
+            onSelectServerSftp={(s) => setSftpServer(s)}
+            onSelectServerMonitoring={(s) => setMonitorServer(s)}
+            onOpenAddServer={() => { setEditServer(null); setServerModalOpen(true); }}
+            onOpenProfile={() => setProfileModalOpen(true)}
+            onSwitchView={(v) => setActiveView(v)}
+            onToggleScanlines={toggleScanlines}
+          />
+        )}
+      </Suspense>
     </div>
   );
 };

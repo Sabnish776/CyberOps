@@ -181,6 +181,9 @@ public class ServerController {
         }
 
         server = serverRepository.save(server);
+        serverRepository.flush();
+        cleanupOrphanGroups(principal.getId());
+        cleanupOrphanTags(principal.getId());
         auditService.recordEvent(principal.getId(), server.getName(), "SERVER_UPDATE", "SUCCESS", "Updated server configuration");
         return ResponseEntity.ok(mapToResponse(server));
     }
@@ -202,7 +205,13 @@ public class ServerController {
             credentialRepository.deleteByIdAndUserId(server.getCredentialId(), principal.getId());
         }
 
+        if (server.getTags() != null) {
+            server.getTags().clear();
+        }
         serverRepository.delete(server);
+        serverRepository.flush();
+        cleanupOrphanGroups(principal.getId());
+        cleanupOrphanTags(principal.getId());
         auditService.recordEvent(principal.getId(), server.getName(), "SERVER_DELETE", "SUCCESS", "Deleted server profile");
         return ResponseEntity.ok(Map.of("message", "Server deleted successfully"));
     }
@@ -333,19 +342,21 @@ public class ServerController {
     }
 
     @GetMapping("/groups")
+    @Transactional
     public ResponseEntity<List<String>> getGroups(@AuthenticationPrincipal UserPrincipal principal) {
-        List<String> groups = groupRepository.findByUserId(principal.getId()).stream()
+        List<String> groups = cleanupOrphanGroups(principal.getId()).stream()
                 .map(ServerGroup::getName)
                 .collect(Collectors.toList());
         return ResponseEntity.ok(groups);
     }
 
     @GetMapping("/tags")
+    @Transactional
     public ResponseEntity<List<String>> getTags(@AuthenticationPrincipal UserPrincipal principal) {
-        List<String> tags = tagRepository.findByUserId(principal.getId()).stream()
+        List<String> activeTags = cleanupOrphanTags(principal.getId()).stream()
                 .map(Tag::getName)
                 .collect(Collectors.toList());
-        return ResponseEntity.ok(tags);
+        return ResponseEntity.ok(activeTags);
     }
 
     @DeleteMapping("/tags/{name}")
@@ -394,11 +405,89 @@ public class ServerController {
             boolean removed = server.getTags().removeIf(t -> cleanTagName.equalsIgnoreCase(t.getName()));
             if (removed) {
                 server = serverRepository.save(server);
+                serverRepository.flush();
+                cleanupOrphanTags(principal.getId());
                 auditService.recordEvent(principal.getId(), server.getName(), "TAG_REMOVE", "SUCCESS", "Removed tag #" + cleanTagName + " from server");
             }
         }
 
         return ResponseEntity.ok(mapToResponse(server));
+    }
+
+    /**
+     * Deletes any tags owned by the user that are no longer attached to any server
+     * and returns the remaining active tags.
+     */
+    private List<Tag> cleanupOrphanTags(Long userId) {
+        List<ServerProfile> userServers = serverRepository.findByUserId(userId);
+        Set<Long> usedTagIds = new HashSet<>();
+        Set<String> usedTagNames = new HashSet<>();
+
+        for (ServerProfile server : userServers) {
+            if (server.getTags() != null) {
+                for (Tag tag : server.getTags()) {
+                    if (tag.getId() != null) {
+                        usedTagIds.add(tag.getId());
+                    }
+                    if (tag.getName() != null) {
+                        usedTagNames.add(tag.getName().trim().toLowerCase());
+                    }
+                }
+            }
+        }
+
+        List<Tag> allUserTags = tagRepository.findByUserId(userId);
+        List<Tag> orphanTags = new ArrayList<>();
+        List<Tag> activeTags = new ArrayList<>();
+
+        for (Tag tag : allUserTags) {
+            boolean isUsed = (tag.getId() != null && usedTagIds.contains(tag.getId()))
+                    || (tag.getName() != null && usedTagNames.contains(tag.getName().trim().toLowerCase()));
+            if (isUsed) {
+                activeTags.add(tag);
+            } else {
+                orphanTags.add(tag);
+            }
+        }
+
+        if (!orphanTags.isEmpty()) {
+            tagRepository.deleteAll(orphanTags);
+        }
+
+        return activeTags;
+    }
+
+    /**
+     * Deletes any server groups owned by the user that are no longer referenced by any server
+     * and returns the remaining active groups.
+     */
+    private List<ServerGroup> cleanupOrphanGroups(Long userId) {
+        List<ServerProfile> userServers = serverRepository.findByUserId(userId);
+        Set<Long> usedGroupIds = new HashSet<>();
+
+        for (ServerProfile server : userServers) {
+            if (server.getGroupId() != null) {
+                usedGroupIds.add(server.getGroupId());
+            }
+        }
+
+        List<ServerGroup> allUserGroups = groupRepository.findByUserId(userId);
+        List<ServerGroup> orphanGroups = new ArrayList<>();
+        List<ServerGroup> activeGroups = new ArrayList<>();
+
+        for (ServerGroup group : allUserGroups) {
+            if (group.getId() != null && usedGroupIds.contains(group.getId())) {
+                activeGroups.add(group);
+            } else {
+                orphanGroups.add(group);
+            }
+        }
+
+        if (!orphanGroups.isEmpty()) {
+            groupRepository.deleteAll(orphanGroups);
+        }
+
+        return activeGroups;
     }
 
     private ServerResponse mapToResponse(ServerProfile server) {

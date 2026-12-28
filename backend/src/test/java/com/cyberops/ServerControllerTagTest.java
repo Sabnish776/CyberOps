@@ -1,6 +1,7 @@
 package com.cyberops;
 
 import com.cyberops.controller.ServerController;
+import com.cyberops.model.ServerGroup;
 import com.cyberops.model.ServerProfile;
 import com.cyberops.model.Tag;
 import com.cyberops.model.User;
@@ -10,6 +11,7 @@ import com.cyberops.service.AuditService;
 import com.cyberops.service.EncryptionService;
 import com.cyberops.service.SshClientService;
 import com.cyberops.service.SshSessionManager;
+import com.cyberops.service.TunnelService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -43,6 +45,8 @@ class ServerControllerTagTest {
     private SshClientService sshClientService;
     @Mock
     private SshSessionManager sshSessionManager;
+    @Mock
+    private TunnelService tunnelService;
     @Mock
     private AuditService auditService;
 
@@ -116,6 +120,8 @@ class ServerControllerTagTest {
     void testRemoveTagFromServer_RemovesOnlyFromSpecificServer() {
         when(serverRepository.findByIdAndUserId(100L, 1L)).thenReturn(Optional.of(server1));
         when(serverRepository.save(any(ServerProfile.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(serverRepository.findByUserId(1L)).thenReturn(List.of(server1, server2));
+        when(tagRepository.findByUserId(1L)).thenReturn(List.of(tagProd, tagWeb));
 
         var response = serverController.removeTagFromServer(principal, 100L, "#production");
 
@@ -126,7 +132,65 @@ class ServerControllerTagTest {
         assertTrue(response.getBody().getTags().contains("web"));
 
         verify(serverRepository).save(server1);
-        verify(tagRepository, never()).delete(any());
+        verify(tagRepository, never()).deleteAll(anyList());
         verify(auditService).recordEvent(eq(1L), eq("Web Server 1"), eq("TAG_REMOVE"), eq("SUCCESS"), anyString());
+    }
+
+    @Test
+    void testRemoveLastUsageOfTag_DeletesOrphanTag() {
+        when(serverRepository.findByIdAndUserId(100L, 1L)).thenReturn(Optional.of(server1));
+        when(serverRepository.save(any(ServerProfile.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(serverRepository.findByUserId(1L)).thenReturn(List.of(server1, server2));
+        when(tagRepository.findByUserId(1L)).thenReturn(List.of(tagProd, tagWeb));
+
+        var response = serverController.removeTagFromServer(principal, 100L, "web");
+
+        assertEquals(200, response.getStatusCode().value());
+        assertNotNull(response.getBody());
+        assertFalse(response.getBody().getTags().contains("web"));
+        verify(tagRepository).deleteAll(List.of(tagWeb));
+    }
+
+    @Test
+    void testGetTags_DeletesOrphanTagsAndReturnsOnlyUsedTags() {
+        Tag orphanTag = Tag.builder().id(30L).userId(1L).name("unused").build();
+        when(serverRepository.findByUserId(1L)).thenReturn(List.of(server1, server2));
+        when(tagRepository.findByUserId(1L)).thenReturn(List.of(tagProd, tagWeb, orphanTag));
+
+        ResponseEntity<List<String>> response = serverController.getTags(principal);
+
+        assertEquals(200, response.getStatusCode().value());
+        assertEquals(List.of("production", "web"), response.getBody());
+        verify(tagRepository).deleteAll(List.of(orphanTag));
+    }
+
+    @Test
+    void testDeleteServer_DeletesTagsWithZeroRemainingServers() {
+        when(serverRepository.findByIdAndUserId(100L, 1L)).thenReturn(Optional.of(server1));
+        // After deleting server1, only server2 (which has only tagProd) remains
+        when(serverRepository.findByUserId(1L)).thenReturn(List.of(server2));
+        when(tagRepository.findByUserId(1L)).thenReturn(List.of(tagProd, tagWeb));
+
+        ResponseEntity<?> response = serverController.deleteServer(principal, 100L);
+
+        assertEquals(200, response.getStatusCode().value());
+        verify(serverRepository).delete(server1);
+        verify(tagRepository).deleteAll(List.of(tagWeb));
+    }
+
+    @Test
+    void testGetGroups_DeletesOrphanGroupsAndReturnsOnlyUsedGroups() {
+        ServerGroup usedGroup = ServerGroup.builder().id(1L).userId(1L).name("home").build();
+        ServerGroup orphanGroup = ServerGroup.builder().id(2L).userId(1L).name("home2").build();
+        server1.setGroupId(1L);
+
+        when(serverRepository.findByUserId(1L)).thenReturn(List.of(server1, server2));
+        when(groupRepository.findByUserId(1L)).thenReturn(List.of(usedGroup, orphanGroup));
+
+        ResponseEntity<List<String>> response = serverController.getGroups(principal);
+
+        assertEquals(200, response.getStatusCode().value());
+        assertEquals(List.of("home"), response.getBody());
+        verify(groupRepository).deleteAll(List.of(orphanGroup));
     }
 }

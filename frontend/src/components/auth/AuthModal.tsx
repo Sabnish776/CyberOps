@@ -38,9 +38,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
 
 
   return (
-    <div className="modal-overlay">
-      <div className="modal-content" style={{ maxWidth: '440px', width: '100%' }}>
-        <div style={{ padding: '2.25rem 2rem 1.25rem 2rem', textAlign: 'center' }}>
+    <div className="auth-page">
+      <div className="auth-card">
+        <div className="auth-card-header">
           <div
             style={{
               display: 'inline-flex',
@@ -63,7 +63,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
           </p>
         </div>
 
-        <div style={{ padding: '0 2rem' }}>
+        <div className="auth-card-tabs">
           <div className="pill-selector" style={{ width: '100%' }}>
             <div
               className={`pill-option ${!isRegister ? 'active' : ''}`}
@@ -80,7 +80,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} style={{ padding: '1.5rem 2rem 2.25rem 2rem', width: '100%' }}>
+        <form onSubmit={handleSubmit} className="auth-card-form">
           {error && (
             <div
               style={{

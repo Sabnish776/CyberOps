@@ -15,8 +15,8 @@ export const GuiGridWorkspace: React.FC<GuiGridWorkspaceProps> = ({ servers, isV
   const [isSetupGuideOpen, setIsSetupGuideOpen] = useState(false);
 
   return (
-    <div className="gui-grid-workspace" style={{ padding: '2rem', height: '100%', overflowY: 'auto' }}>
-      <div className="dashboard-header" style={{ marginBottom: '2rem', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+    <div className="gui-grid-workspace">
+      <div className="dashboard-header" style={{ marginBottom: '1.5rem' }}>
         <div className="dashboard-headline">
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
             <h1 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', margin: 0 }}>
@@ -40,7 +40,7 @@ export const GuiGridWorkspace: React.FC<GuiGridWorkspaceProps> = ({ servers, isV
         <div
           style={{
             textAlign: 'center',
-            padding: '4rem 2rem',
+            padding: '3rem 1.5rem',
             background: 'var(--bg-card)',
             borderRadius: '16px',
             border: '1px dashed var(--border-subtle)'
@@ -53,14 +53,7 @@ export const GuiGridWorkspace: React.FC<GuiGridWorkspaceProps> = ({ servers, isV
           </p>
         </div>
       ) : (
-        <div 
-          className="gui-grid" 
-          style={{ 
-            display: 'grid', 
-            gridTemplateColumns: 'repeat(auto-fill, minmax(450px, 1fr))', 
-            gap: '1.5rem' 
-          }}
-        >
+        <div className="gui-grid">
           {servers.map((server) => (
             <GuiCard key={server.id} server={server} />
           ))}

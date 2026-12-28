@@ -1,5 +1,16 @@
 import React from 'react';
-import { Terminal, Plus, LogOut, User as UserIcon, Monitor, Server, Radio, Share2, Shield } from 'lucide-react';
+import {
+  Terminal,
+  Plus,
+  LogOut,
+  User as UserIcon,
+  Monitor,
+  Server,
+  Radio,
+  Share2,
+  Shield,
+  PanelLeft
+} from 'lucide-react';
 import { User, TerminalTabItem } from '../../types';
 
 interface NavbarProps {
@@ -8,6 +19,8 @@ interface NavbarProps {
   activeView: 'dashboard' | 'terminal' | 'broadcast' | 'network' | 'desktop' | 'admin';
   setActiveView: (view: 'dashboard' | 'terminal' | 'broadcast' | 'network' | 'desktop' | 'admin') => void;
   showTunnelMatrix?: boolean;
+  isSidebarHidden?: boolean;
+  onToggleSidebar: () => void;
   onOpenAddServer: () => void;
   onOpenProfile: () => void;
   onLogout: () => void;
@@ -19,21 +32,35 @@ export const Navbar: React.FC<NavbarProps> = ({
   activeView,
   setActiveView,
   showTunnelMatrix = true,
+  isSidebarHidden = false,
+  onToggleSidebar,
   onOpenAddServer,
   onOpenProfile,
   onLogout
 }) => {
   return (
     <nav className="navbar">
-      <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem' }}>
-        <div className="brand" style={{ cursor: 'pointer' }} onClick={() => setActiveView('dashboard')}>
-          <div className="brand-icon-wrapper">
-            <Terminal size={20} />
+      <div className="navbar-left">
+        <div className="navbar-brand-row">
+          <button
+            type="button"
+            className={`btn btn-outline btn-icon sidebar-toggle-btn ${isSidebarHidden ? 'sidebar-toggle-highlight' : ''}`}
+            onClick={onToggleSidebar}
+            title={isSidebarHidden ? 'Show Sidebar' : 'Toggle Sidebar'}
+            aria-label={isSidebarHidden ? 'Show Sidebar' : 'Toggle Sidebar'}
+          >
+            <PanelLeft size={16} />
+          </button>
+
+          <div className="brand" style={{ cursor: 'pointer' }} onClick={() => setActiveView('dashboard')}>
+            <div className="brand-icon-wrapper">
+              <Terminal size={20} />
+            </div>
+            <span>CyberOps</span>
           </div>
-          <span>CyberOps</span>
         </div>
 
-        <div style={{ display: 'flex', gap: '0.5rem', background: 'rgba(30, 41, 59, 0.6)', padding: '3px', borderRadius: '8px' }}>
+        <div className="navbar-nav-tabs">
           <button
             className={`btn btn-sm ${activeView === 'dashboard' ? 'btn-primary' : 'btn-outline'}`}
             style={{ border: 'none' }}
@@ -110,31 +137,21 @@ export const Navbar: React.FC<NavbarProps> = ({
       </div>
 
       <div className="nav-actions">
-        <button className="btn btn-primary btn-sm" onClick={onOpenAddServer}>
+        <button className="btn btn-primary btn-sm nav-add-btn" onClick={onOpenAddServer}>
           <Plus size={16} />
-          <span>Add Server</span>
+          <span className="nav-btn-label">Add Server</span>
         </button>
 
         {user && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', marginLeft: '0.5rem' }}>
+          <div className="nav-user-group">
             <button
               type="button"
-              className="btn btn-outline btn-sm"
+              className="btn btn-outline btn-sm nav-profile-btn"
               title="Manage Profile & Password"
               onClick={onOpenProfile}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.45rem',
-                fontSize: '0.82rem',
-                color: 'var(--text-primary)',
-                padding: '0.35rem 0.65rem',
-                borderColor: 'rgba(0, 240, 255, 0.22)',
-                background: 'rgba(0, 240, 255, 0.05)'
-              }}
             >
               <UserIcon size={15} color="var(--accent-cyan)" />
-              <span>{user.name}</span>
+              <span className="nav-user-name">{user.name}</span>
             </button>
 
             <button
