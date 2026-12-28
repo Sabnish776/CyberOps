@@ -6,7 +6,6 @@ import {
   FolderTree,
   Activity,
   Plus,
-  Monitor,
   Search,
   Server,
   ArrowRight,
@@ -31,7 +30,6 @@ interface CommandPaletteProps {
   onOpenAddServer: () => void;
   onOpenProfile: () => void;
   onSwitchView: (view: 'dashboard' | 'terminal' | 'broadcast' | 'admin') => void;
-  onToggleScanlines: () => void;
 }
 
 interface CommandItem {
@@ -56,8 +54,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onSelectServerMonitoring,
   onOpenAddServer,
   onOpenProfile,
-  onSwitchView,
-  onToggleScanlines
+  onSwitchView
 }) => {
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -123,14 +120,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       subtitle: 'Update name, email, or account password',
       icon: <UserCog size={15} color="var(--accent-cyan)" />,
       action: () => { onOpenProfile(); onClose(); }
-    },
-    {
-      id: 'action-toggle-crt',
-      category: 'AESTHETICS',
-      title: 'Toggle CRT Scanline Overlay',
-      subtitle: 'Cyberpunk display aesthetics',
-      icon: <Monitor size={15} color="var(--accent-magenta)" />,
-      action: () => { onToggleScanlines(); onClose(); }
     },
     ...servers.flatMap((server) => [
       {

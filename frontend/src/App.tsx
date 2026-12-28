@@ -145,10 +145,7 @@ export const App: React.FC = () => {
   const [desktopServer, setDesktopServer] = useState<ServerProfile | null>(null);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
 
-  // Cyber Aesthetics & Shortcuts
-  const [scanlinesEnabled, setScanlinesEnabled] = useState<boolean>(() => {
-    return localStorage.getItem('scanlines') !== 'false';
-  });
+  // Shortcuts & Live Counters
   const [commandPaletteOpen, setCommandPaletteOpen] = useState<boolean>(false);
   const [activeTunnelsCount, setActiveTunnelsCount] = useState<number>(0);
 
@@ -323,14 +320,6 @@ export const App: React.FC = () => {
       setSelectedTag(null);
     }
   }, [selectedTag, visibleTags]);
-
-  const toggleScanlines = () => {
-    setScanlinesEnabled((prev) => {
-      const next = !prev;
-      localStorage.setItem('scanlines', String(next));
-      return next;
-    });
-  };
 
   const handleLogout = async () => {
     await api.auth.logout();
@@ -594,13 +583,9 @@ export const App: React.FC = () => {
 
   return (
     <div className="app-container">
-      {scanlinesEnabled && <div className="scanlines-overlay" />}
-
       <CyberHUD
         activeTabsCount={terminalTabs.length}
         activeTunnelsCount={activeTunnelsCount}
-        scanlinesEnabled={scanlinesEnabled}
-        onToggleScanlines={toggleScanlines}
         onOpenCommandPalette={() => setCommandPaletteOpen(true)}
       />
 
@@ -1075,7 +1060,6 @@ export const App: React.FC = () => {
             onOpenAddServer={() => { setEditServer(null); setServerModalOpen(true); }}
             onOpenProfile={() => setProfileModalOpen(true)}
             onSwitchView={(v) => setActiveView(v)}
-            onToggleScanlines={toggleScanlines}
           />
         )}
       </Suspense>

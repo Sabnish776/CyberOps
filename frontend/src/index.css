@@ -81,17 +81,6 @@ body::before {
   z-index: 0;
 }
 
-/* Optional CRT Scanlines Effect */
-.scanlines-overlay {
-  position: fixed;
-  inset: 0;
-  background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.22) 50%);
-  background-size: 100% 3px;
-  z-index: 9999;
-  pointer-events: none;
-  opacity: 0.4;
-}
-
 /* Scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
@@ -2837,13 +2826,9 @@ textarea.form-control {
 
 /* ==========================================================================
    Mobile GPU Safety & Touch Usability
-   Avoid compositor blank-paint issues from stacked backdrop-filter + scanlines
+   Avoid compositor blank-paint issues from stacked backdrop-filter
    ========================================================================== */
 @media (max-width: 768px), (hover: none) {
-  .scanlines-overlay {
-    display: none;
-  }
-
   .navbar,
   .server-card,
   .server-list-row,
