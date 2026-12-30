@@ -12,7 +12,8 @@ import {
   Layers,
   Radio,
   UserCog,
-  Shield
+  Shield,
+  Waypoints
 } from 'lucide-react';
 import { ServerProfile } from '../../types';
 
@@ -28,6 +29,7 @@ interface CommandPaletteProps {
   onSelectServerSftp: (server: ServerProfile) => void;
   onSelectServerMonitoring: (server: ServerProfile) => void;
   onOpenAddServer: () => void;
+  onOpenAgents?: () => void;
   onOpenProfile: () => void;
   onSwitchView: (view: 'dashboard' | 'terminal' | 'broadcast' | 'admin') => void;
 }
@@ -53,6 +55,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onSelectServerSftp,
   onSelectServerMonitoring,
   onOpenAddServer,
+  onOpenAgents,
   onOpenProfile,
   onSwitchView
 }) => {
@@ -113,6 +116,18 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       icon: <Plus size={15} color="var(--accent-amber)" />,
       action: () => { onOpenAddServer(); onClose(); }
     },
+    ...(onOpenAgents
+      ? [
+          {
+            id: 'action-relay-agents',
+            category: 'ACTIONS',
+            title: 'Manage Private Relay Agents',
+            subtitle: 'Pair Tailscale, WireGuard, or home LAN bridges',
+            icon: <Waypoints size={15} color="var(--accent-cyan)" />,
+            action: () => { onOpenAgents(); onClose(); }
+          }
+        ]
+      : []),
     {
       id: 'action-profile',
       category: 'ACCOUNT',

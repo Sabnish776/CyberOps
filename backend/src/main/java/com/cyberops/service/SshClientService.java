@@ -14,6 +14,7 @@ import org.apache.sshd.common.util.security.SecurityUtils;
 import org.bouncycastle.openssl.PEMKeyPair;
 import org.bouncycastle.openssl.PEMParser;
 import org.bouncycastle.openssl.jcajce.JcaPEMKeyConverter;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayInputStream;
@@ -30,6 +31,9 @@ import java.util.concurrent.TimeUnit;
 public class SshClientService {
 
     private SshClient sshClient;
+
+    @Autowired(required = false)
+    private RelayBridgeManager relayBridgeManager;
 
     @org.springframework.beans.factory.annotation.Value("${app.ssh.connect-timeout-ms:30000}")
     private long connectTimeoutMs;
@@ -106,12 +110,40 @@ public class SshClientService {
     }
 
     public ClientSession createSession(ServerProfile server, String password, String privateKey, String passphrase, Duration timeout) throws Exception {
-        log.info("Establishing SSH connection to {}@{}:{}", server.getUsername(), server.getHostname(), server.getPort());
-        ConnectFuture connectFuture = sshClient.connect(server.getUsername(), server.getHostname(), server.getPort());
-        connectFuture.verify(timeout.toMillis(), TimeUnit.MILLISECONDS);
-        ClientSession session = connectFuture.getSession();
+        RelayBridgeManager.RelayBridge relayBridge = null;
+        String connectHost = server.getHostname();
+        int connectPort = server.getPort();
 
+        if (server.getRelayAgentId() != null) {
+            if (relayBridgeManager == null) {
+                throw new IllegalStateException("Relay bridge manager is not available");
+            }
+            log.info("Opening private relay bridge via agent {} for {}@{}:{}",
+                    server.getRelayAgentId(), server.getUsername(), server.getHostname(), server.getPort());
+            relayBridge = relayBridgeManager.openBridge(
+                    server.getRelayAgentId(),
+                    server.getUserId(),
+                    server.getHostname(),
+                    server.getPort(),
+                    timeout.toMillis()
+            );
+            connectHost = "127.0.0.1";
+            connectPort = relayBridge.getLocalPort();
+        } else {
+            log.info("Establishing SSH connection to {}@{}:{}", server.getUsername(), server.getHostname(), server.getPort());
+        }
+
+        ClientSession session = null;
         try {
+            ConnectFuture connectFuture = sshClient.connect(server.getUsername(), connectHost, connectPort);
+            connectFuture.verify(timeout.toMillis(), TimeUnit.MILLISECONDS);
+            session = connectFuture.getSession();
+
+            if (relayBridge != null) {
+                final RelayBridgeManager.RelayBridge bridgeRef = relayBridge;
+                session.addCloseFutureListener(f -> bridgeRef.close());
+            }
+
             if ("KEY".equalsIgnoreCase(server.getAuthType()) && privateKey != null && !privateKey.isBlank()) {
                 Iterable<KeyPair> keyPairs = loadKeyPairs(privateKey, passphrase);
                 session.setKeyIdentityProvider(KeyIdentityProvider.wrapKeyPairs(keyPairs));
@@ -120,10 +152,17 @@ public class SshClientService {
             }
 
             session.auth().verify(timeout.toMillis(), TimeUnit.MILLISECONDS);
-            log.info("SSH Authentication successful for {}@{}:{}", server.getUsername(), server.getHostname(), server.getPort());
+            log.info("SSH Authentication successful for {}@{}:{}{}",
+                    server.getUsername(), server.getHostname(), server.getPort(),
+                    relayBridge != null ? " (via relay agent " + server.getRelayAgentId() + ")" : "");
             return session;
         } catch (Exception e) {
-            session.close(true);
+            if (session != null) {
+                try { session.close(true); } catch (Exception ignored) {}
+            }
+            if (relayBridge != null) {
+                relayBridge.close();
+            }
             throw e;
         }
     }

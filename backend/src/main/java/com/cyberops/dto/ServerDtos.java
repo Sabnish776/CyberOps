@@ -41,6 +41,7 @@ public class ServerDtos {
 
         private String groupName;
         private Set<String> tags;
+        private Long relayAgentId;
     }
 
     @Getter
@@ -62,6 +63,8 @@ public class ServerDtos {
 
         private String groupName;
         private Set<String> tags;
+        private Long relayAgentId;
+        private Boolean clearRelayAgent;
     }
 
     @Getter
@@ -78,6 +81,9 @@ public class ServerDtos {
         private String authType;
         private String groupName;
         private Set<String> tags;
+        private Long relayAgentId;
+        private String relayAgentName;
+        private Boolean relayAgentOnline;
         private String status; // ONLINE, OFFLINE, UNKNOWN
         private OffsetDateTime createdAt;
         private OffsetDateTime updatedAt;

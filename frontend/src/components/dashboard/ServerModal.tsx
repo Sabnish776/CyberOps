@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { X, Server, Key, Lock, Zap } from 'lucide-react';
-import { ServerProfile, ServerCreateInput } from '../../types';
+import { X, Server, Key, Lock, Waypoints } from 'lucide-react';
+import { ServerProfile, ServerCreateInput, RelayAgent } from '../../types';
+import { api } from '../../api/client';
 
 interface ServerModalProps {
   isOpen: boolean;
@@ -25,8 +26,16 @@ export const ServerModal: React.FC<ServerModalProps> = ({
   const [passphrase, setPassphrase] = useState('');
   const [groupName, setGroupName] = useState('');
   const [tagsInput, setTagsInput] = useState('');
+  const [connectionMode, setConnectionMode] = useState<'DIRECT' | 'RELAY'>('DIRECT');
+  const [relayAgentId, setRelayAgentId] = useState<string>('');
+  const [agents, setAgents] = useState<RelayAgent[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    api.agents.list().then(setAgents).catch(() => setAgents([]));
+  }, [isOpen]);
 
   useEffect(() => {
     if (editServer) {
@@ -37,6 +46,8 @@ export const ServerModal: React.FC<ServerModalProps> = ({
       setAuthType(editServer.authType);
       setGroupName(editServer.groupName || '');
       setTagsInput(editServer.tags ? editServer.tags.join(', ') : '');
+      setConnectionMode(editServer.relayAgentId ? 'RELAY' : 'DIRECT');
+      setRelayAgentId(editServer.relayAgentId ? String(editServer.relayAgentId) : '');
       setPassword('');
       setPrivateKey('');
       setPassphrase('');
@@ -51,6 +62,8 @@ export const ServerModal: React.FC<ServerModalProps> = ({
       setPassphrase('');
       setGroupName('');
       setTagsInput('');
+      setConnectionMode('DIRECT');
+      setRelayAgentId('');
     }
     setError(null);
   }, [editServer, isOpen]);
@@ -64,6 +77,9 @@ export const ServerModal: React.FC<ServerModalProps> = ({
     if (!name.trim()) return setError('Please enter a server name');
     if (!hostname.trim()) return setError('Please enter hostname or IP address');
     if (!username.trim()) return setError('Please enter SSH username');
+    if (connectionMode === 'RELAY' && !relayAgentId) {
+      return setError('Please select a private relay agent (or switch back to Direct SSH)');
+    }
 
     const tags = tagsInput
       .split(',')
@@ -82,7 +98,10 @@ export const ServerModal: React.FC<ServerModalProps> = ({
         privateKey: privateKey ? privateKey : undefined,
         passphrase: passphrase ? passphrase : undefined,
         groupName: groupName.trim() || undefined,
-        tags
+        tags,
+        ...(connectionMode === 'RELAY'
+          ? { relayAgentId: Number(relayAgentId), clearRelayAgent: false }
+          : { relayAgentId: null, clearRelayAgent: !!editServer?.relayAgentId })
       });
       onClose();
     } catch (err: any) {
@@ -184,6 +203,59 @@ export const ServerModal: React.FC<ServerModalProps> = ({
                 required
               />
             </div>
+
+            <div className="form-group">
+              <label>Connection Mode</label>
+              <div className="pill-selector">
+                <div
+                  className={`pill-option ${connectionMode === 'DIRECT' ? 'active' : ''}`}
+                  onClick={() => setConnectionMode('DIRECT')}
+                >
+                  <Server size={13} style={{ display: 'inline', marginRight: '4px' }} />
+                  Direct SSH
+                </div>
+                <div
+                  className={`pill-option ${connectionMode === 'RELAY' ? 'active' : ''}`}
+                  onClick={() => setConnectionMode('RELAY')}
+                >
+                  <Waypoints size={13} style={{ display: 'inline', marginRight: '4px' }} />
+                  Via Private Agent
+                </div>
+              </div>
+            </div>
+
+            {connectionMode === 'RELAY' && (
+              <div className="form-group">
+                <label>Private Relay Agent *</label>
+                {agents.length === 0 ? (
+                  <div
+                    style={{
+                      fontSize: '0.78rem',
+                      color: 'var(--text-muted)',
+                      padding: '0.6rem 0.75rem',
+                      border: '1px dashed var(--border-subtle)',
+                      borderRadius: '6px'
+                    }}
+                  >
+                    No agents created yet. Click <strong>Agents</strong> in the top bar to create a pairing token first.
+                  </div>
+                ) : (
+                  <select
+                    className="form-control"
+                    value={relayAgentId}
+                    onChange={(e) => setRelayAgentId(e.target.value)}
+                    required
+                  >
+                    <option value="">Select a relay agent...</option>
+                    {agents.map((a) => (
+                      <option key={a.id} value={String(a.id)}>
+                        {a.name} ({a.online ? 'ONLINE' : 'OFFLINE'})
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            )}
 
             <div className="form-group">
               <label>Authentication Method</label>

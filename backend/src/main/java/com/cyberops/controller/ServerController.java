@@ -30,11 +30,13 @@ public class ServerController {
     private final CredentialRepository credentialRepository;
     private final ServerGroupRepository groupRepository;
     private final TagRepository tagRepository;
+    private final RelayAgentRepository relayAgentRepository;
     private final SessionRecordRepository sessionRecordRepository;
     private final EncryptionService encryptionService;
     private final SshClientService sshClientService;
     private final SshSessionManager sshSessionManager;
     private final TunnelService tunnelService;
+    private final RelayBridgeManager relayBridgeManager;
     private final AuditService auditService;
 
     @GetMapping
@@ -90,6 +92,13 @@ public class ServerController {
             }
         }
 
+        Long relayAgentId = null;
+        if (request.getRelayAgentId() != null) {
+            RelayAgent agent = relayAgentRepository.findByIdAndUserId(request.getRelayAgentId(), principal.getId())
+                    .orElseThrow(() -> new IllegalArgumentException("Selected relay agent not found"));
+            relayAgentId = agent.getId();
+        }
+
         ServerProfile server = ServerProfile.builder()
                 .userId(principal.getId())
                 .name(request.getName().trim())
@@ -99,6 +108,7 @@ public class ServerController {
                 .authType(request.getAuthType().toUpperCase())
                 .credentialId(credentialId)
                 .groupId(groupId)
+                .relayAgentId(relayAgentId)
                 .tags(tags)
                 .build();
 
@@ -178,6 +188,18 @@ public class ServerController {
                 }
             }
             server.setTags(tags);
+        }
+
+        if (Boolean.TRUE.equals(request.getClearRelayAgent())) {
+            server.setRelayAgentId(null);
+        } else if (request.getRelayAgentId() != null) {
+            if (request.getRelayAgentId() <= 0) {
+                server.setRelayAgentId(null);
+            } else {
+                RelayAgent agent = relayAgentRepository.findByIdAndUserId(request.getRelayAgentId(), principal.getId())
+                        .orElseThrow(() -> new IllegalArgumentException("Selected relay agent not found"));
+                server.setRelayAgentId(agent.getId());
+            }
         }
 
         server = serverRepository.save(server);
@@ -502,6 +524,15 @@ public class ServerController {
                 ? server.getTags().stream().map(Tag::getName).collect(Collectors.toSet())
                 : Collections.emptySet();
 
+        String relayAgentName = null;
+        Boolean relayAgentOnline = null;
+        if (server.getRelayAgentId() != null) {
+            relayAgentName = relayAgentRepository != null
+                    ? relayAgentRepository.findById(server.getRelayAgentId()).map(RelayAgent::getName).orElse(null)
+                    : null;
+            relayAgentOnline = relayBridgeManager != null && relayBridgeManager.isOnline(server.getRelayAgentId());
+        }
+
         return ServerResponse.builder()
                 .id(server.getId())
                 .name(server.getName())
@@ -511,6 +542,9 @@ public class ServerController {
                 .authType(server.getAuthType())
                 .groupName(groupName)
                 .tags(tagNames)
+                .relayAgentId(server.getRelayAgentId())
+                .relayAgentName(relayAgentName)
+                .relayAgentOnline(relayAgentOnline)
                 .status("CHECKING") // Default status until verified live
                 .createdAt(server.getCreatedAt())
                 .updatedAt(server.getUpdatedAt())

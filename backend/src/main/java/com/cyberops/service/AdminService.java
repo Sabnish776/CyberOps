@@ -9,6 +9,7 @@ import com.cyberops.model.UserRole;
 import com.cyberops.repository.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +33,9 @@ public class AdminService {
     private final TunnelService tunnelService;
     private final PasswordEncoder passwordEncoder;
     private final AuditService auditService;
+
+    @Autowired(required = false)
+    private RelayAgentService relayAgentService;
 
     @Transactional(readOnly = true)
     public List<AdminUserDto> listUsers() {
@@ -102,6 +106,9 @@ public class AdminService {
 
         if (!enabled) {
             cleanupLiveConnectionsForUser(target.getId());
+            if (relayAgentService != null) {
+                relayAgentService.disconnectAgentsForUser(target.getId());
+            }
         }
 
         auditService.recordEvent(
@@ -163,6 +170,9 @@ public class AdminService {
         sessionRecordRepository.deleteByUserId(targetUserId);
         groupRepository.deleteByUserId(targetUserId);
         tagRepository.deleteByUserId(targetUserId);
+        if (relayAgentService != null) {
+            relayAgentService.deleteAgentsForUser(targetUserId);
+        }
 
         String deletedEmail = target.getEmail();
         userRepository.delete(target);

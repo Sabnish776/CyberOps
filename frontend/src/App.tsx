@@ -68,6 +68,9 @@ const RemoteDesktopModal = lazy(() =>
 const ProfileModal = lazy(() =>
   import('./components/auth/ProfileModal').then((m) => ({ default: m.ProfileModal }))
 );
+const AgentsModal = lazy(() =>
+  import('./components/agents/AgentsModal').then((m) => ({ default: m.AgentsModal }))
+);
 const CommandPalette = lazy(() =>
   import('./components/layout/CommandPalette').then((m) => ({ default: m.CommandPalette }))
 );
@@ -150,6 +153,7 @@ export const App: React.FC = () => {
   const [serviceServer, setServiceServer] = useState<ServerProfile | null>(null);
   const [desktopServer, setDesktopServer] = useState<ServerProfile | null>(null);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [agentsModalOpen, setAgentsModalOpen] = useState(false);
 
   // Shortcuts & Live Counters
   const [commandPaletteOpen, setCommandPaletteOpen] = useState<boolean>(false);
@@ -367,6 +371,7 @@ export const App: React.FC = () => {
   const handleLogout = async () => {
     await api.auth.logout();
     setProfileModalOpen(false);
+    setAgentsModalOpen(false);
     setMobileSidebarOpen(false);
     setCommandPaletteOpen(false);
     setActiveView('dashboard');
@@ -645,6 +650,7 @@ export const App: React.FC = () => {
         onToggleSidebar={handleToggleSidebar}
         onPrefetchView={handlePrefetchView}
         onOpenAddServer={() => { setEditServer(null); setServerModalOpen(true); }}
+        onOpenAgents={() => setAgentsModalOpen(true)}
         onOpenProfile={() => setProfileModalOpen(true)}
         onLogout={handleLogout}
       />
@@ -1089,6 +1095,14 @@ export const App: React.FC = () => {
           />
         )}
 
+        {agentsModalOpen && (
+          <AgentsModal
+            isOpen={agentsModalOpen}
+            onClose={() => setAgentsModalOpen(false)}
+            onAgentsChanged={fetchServers}
+          />
+        )}
+
         {commandPaletteOpen && (
           <CommandPalette
             isOpen={commandPaletteOpen}
@@ -1102,6 +1116,7 @@ export const App: React.FC = () => {
             onSelectServerSftp={(s) => setSftpServer(s)}
             onSelectServerMonitoring={(s) => setMonitorServer(s)}
             onOpenAddServer={() => { setEditServer(null); setServerModalOpen(true); }}
+            onOpenAgents={() => setAgentsModalOpen(true)}
             onOpenProfile={() => setProfileModalOpen(true)}
             onSwitchView={(v) => setActiveView(v)}
           />

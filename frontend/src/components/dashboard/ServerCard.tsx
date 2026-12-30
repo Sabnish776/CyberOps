@@ -14,7 +14,8 @@ import {
   Layers,
   RefreshCw,
   X,
-  Monitor
+  Monitor,
+  Waypoints
 } from 'lucide-react';
 import { ServerProfile, ConnectionTestResult, ServerStatusInfo } from '../../types';
 import { api } from '../../api/client';
@@ -125,6 +126,43 @@ export const ServerCard: React.FC<ServerCardProps> = ({
     );
   };
 
+  const renderRelayBadge = () => {
+    if (!server.relayAgentId) return null;
+    const isOnline = Boolean(server.relayAgentOnline);
+    const agentLabel = server.relayAgentName || `Agent #${server.relayAgentId}`;
+    return (
+      <span
+        title={`Routed via private relay agent "${agentLabel}" (${isOnline ? 'ONLINE' : 'OFFLINE'})`}
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '4px',
+          fontSize: '0.64rem',
+          fontWeight: 700,
+          fontFamily: 'var(--font-mono)',
+          letterSpacing: '0.03em',
+          padding: '2px 6px',
+          borderRadius: '999px',
+          color: isOnline ? '#67e8f9' : 'var(--text-muted)',
+          background: isOnline ? 'rgba(0, 240, 255, 0.1)' : 'rgba(148, 163, 184, 0.1)',
+          border: isOnline ? '1px solid rgba(0, 240, 255, 0.3)' : '1px solid rgba(148, 163, 184, 0.25)',
+          flexShrink: 0
+        }}
+      >
+        <Waypoints size={10} />
+        <span
+          style={{
+            width: '5px',
+            height: '5px',
+            borderRadius: '50%',
+            background: isOnline ? '#10b981' : '#64748b'
+          }}
+        />
+        <span>RELAY</span>
+      </span>
+    );
+  };
+
   // 1. List View Mode (Horizontal Row)
   if (viewMode === 'list') {
     return (
@@ -135,6 +173,7 @@ export const ServerCard: React.FC<ServerCardProps> = ({
             {server.groupName && (
               <span className="group-badge-pill">{server.groupName}</span>
             )}
+            {renderRelayBadge()}
           </div>
 
           <div className="server-row-status">
@@ -349,8 +388,8 @@ export const ServerCard: React.FC<ServerCardProps> = ({
         </div>
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.75rem', color: 'var(--text-muted)', flexWrap: 'wrap' }}>
           {server.authType === 'KEY' ? (
             <span style={{ display: 'flex', alignItems: 'center', gap: '3px', color: 'var(--accent-cyan)' }}>
               <Key size={13} /> SSH Key
@@ -360,6 +399,7 @@ export const ServerCard: React.FC<ServerCardProps> = ({
               <Lock size={13} /> Password
             </span>
           )}
+          {renderRelayBadge()}
         </div>
 
         {renderStatusIndicator()}

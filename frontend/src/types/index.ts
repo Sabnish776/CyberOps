@@ -47,6 +47,20 @@ export interface ServerStatusInfo {
   lastChecked?: number;
 }
 
+export interface RelayAgent {
+  id: number;
+  name: string;
+  tokenPrefix: string;
+  online: boolean;
+  lastSeenAt?: string | null;
+  createdAt?: string;
+}
+
+export interface CreateRelayAgentResult {
+  agent: RelayAgent;
+  token: string;
+}
+
 export interface ServerProfile {
   id: number;
   name: string;
@@ -56,6 +70,9 @@ export interface ServerProfile {
   authType: 'PASSWORD' | 'KEY';
   groupName?: string;
   tags: string[];
+  relayAgentId?: number | null;
+  relayAgentName?: string | null;
+  relayAgentOnline?: boolean | null;
   status?: 'ONLINE' | 'OFFLINE' | 'CHECKING' | 'CONNECTING' | 'ERROR';
   latencyMs?: number;
   statusMessage?: string;
@@ -74,6 +91,8 @@ export interface ServerCreateInput {
   passphrase?: string;
   groupName?: string;
   tags: string[];
+  relayAgentId?: number | null;
+  clearRelayAgent?: boolean;
 }
 
 export interface ConnectionTestResult {

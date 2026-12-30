@@ -9,7 +9,8 @@ import {
   Radio,
   Share2,
   Shield,
-  PanelLeft
+  PanelLeft,
+  Waypoints
 } from 'lucide-react';
 import { User, TerminalTabItem } from '../../types';
 
@@ -23,6 +24,7 @@ interface NavbarProps {
   onToggleSidebar: () => void;
   onPrefetchView?: (view: 'dashboard' | 'terminal' | 'broadcast' | 'network' | 'desktop' | 'admin') => void;
   onOpenAddServer: () => void;
+  onOpenAgents?: () => void;
   onOpenProfile: () => void;
   onLogout: () => void;
 }
@@ -37,6 +39,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onToggleSidebar,
   onPrefetchView,
   onOpenAddServer,
+  onOpenAgents,
   onOpenProfile,
   onLogout
 }) => {
@@ -149,6 +152,18 @@ export const Navbar: React.FC<NavbarProps> = ({
       </div>
 
       <div className="nav-actions">
+        {onOpenAgents && (
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            title="Manage Private Relay Agents"
+            onClick={onOpenAgents}
+          >
+            <Waypoints size={15} color="var(--accent-cyan)" />
+            <span className="nav-btn-label">Agents</span>
+          </button>
+        )}
+
         <button className="btn btn-primary btn-sm nav-add-btn" onClick={onOpenAddServer}>
           <Plus size={16} />
           <span className="nav-btn-label">Add Server</span>

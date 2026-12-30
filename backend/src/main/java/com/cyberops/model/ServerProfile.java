@@ -47,6 +47,9 @@ public class ServerProfile {
     @Column(name = "group_id")
     private Long groupId;
 
+    @Column(name = "relay_agent_id")
+    private Long relayAgentId;
+
     @ManyToMany(fetch = FetchType.EAGER)
     @JoinTable(
         name = "server_tags",

@@ -6,6 +6,8 @@ import {
   ChangePasswordInput,
   ServerProfile,
   ServerCreateInput,
+  RelayAgent,
+  CreateRelayAgentResult,
   ConnectionTestResult,
   ConnectResult,
   SftpFileItem,
@@ -52,6 +54,21 @@ const getBaseUrl = (): string => {
 const isLoopbackHost = (hostname: string): boolean => {
   const normalized = hostname.trim().toLowerCase();
   return normalized === 'localhost' || normalized === '127.0.0.1' || normalized === '::1' || normalized === '[::1]';
+};
+
+export const getWsBaseUrl = (): string => {
+  const baseUrl = getBaseUrl();
+  if (baseUrl) {
+    try {
+      const parsed = new URL(baseUrl);
+      const wsProto = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
+      return `${wsProto}//${parsed.host}`;
+    } catch {
+      // fallback below
+    }
+  }
+  const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${wsProto}//${window.location.host}`;
 };
 
 export const isLocalDeployment = (): boolean => {
@@ -306,5 +323,18 @@ export const api = {
         method: 'DELETE'
       }),
     listAuditLogs: async () => apiFetch<AuditLogEntry[]>('/api/admin/audit-logs')
+  },
+
+  agents: {
+    list: async () => apiFetch<RelayAgent[]>('/api/agents'),
+    create: async (name: string) =>
+      apiFetch<CreateRelayAgentResult>('/api/agents', {
+        method: 'POST',
+        body: JSON.stringify({ name })
+      }),
+    revoke: async (id: number) =>
+      apiFetch<{ message: string }>(`/api/agents/${id}`, {
+        method: 'DELETE'
+      })
   }
 };
