@@ -129,8 +129,52 @@ export const RemoteDesktopView = forwardRef<RemoteDesktopViewRef, RemoteDesktopV
     };
   }, []);
 
+  // noVNC appends its software cursor canvas (used on touch devices / fallback)
+  // to document.body, which is hidden behind the browser's fullscreen top layer.
+  const syncCursorParent = (rfb?: any) => {
+    const targetRfb = rfb || rfbRef.current;
+    const cursorCanvas: HTMLCanvasElement | undefined = targetRfb?._cursor?._canvas;
+    if (!cursorCanvas || !cursorCanvas.parentElement) return;
+    if (cursorCanvas.style.position !== 'fixed') return;
+
+    const fsEl = document.fullscreenElement;
+    const desiredParent =
+      fsEl && containerRef.current && fsEl.contains(containerRef.current)
+        ? fsEl
+        : document.body;
+
+    if (cursorCanvas.parentElement !== desiredParent) {
+      desiredParent.appendChild(cursorCanvas);
+    }
+  };
+
+  const restoreCursorToBody = (rfb?: any) => {
+    const targetRfb = rfb || rfbRef.current;
+    const cursorCanvas: HTMLCanvasElement | undefined = targetRfb?._cursor?._canvas;
+    if (
+      cursorCanvas &&
+      cursorCanvas.style.position === 'fixed' &&
+      cursorCanvas.parentElement &&
+      cursorCanvas.parentElement !== document.body
+    ) {
+      document.body.appendChild(cursorCanvas);
+    }
+  };
+
+  useEffect(() => {
+    const handleFullscreenChange = () => syncCursorParent();
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      restoreCursorToBody();
+    };
+  }, []);
+
   const disconnectVnc = () => {
     if (rfbRef.current) {
+      // Restore fallback cursor to document.body before disconnect so noVNC's
+      // document.body.removeChild(this._canvas) never throws NotFoundError.
+      restoreCursorToBody(rfbRef.current);
       try {
         rfbRef.current.disconnect();
       } catch (e) {}
@@ -230,6 +274,7 @@ export const RemoteDesktopView = forwardRef<RemoteDesktopViewRef, RemoteDesktopV
       rfb.resizeSession = false; 
 
       rfbRef.current = rfb;
+      syncCursorParent(rfb);
       
     } catch (err: any) {
       reportState('error', err.message || 'Failed to establish Remote Desktop connection');
