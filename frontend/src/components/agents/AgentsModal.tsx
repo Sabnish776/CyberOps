@@ -11,7 +11,10 @@ import {
   ShieldCheck,
   Terminal,
   Download,
-  Info
+  Info,
+  BookOpen,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 import { RelayAgent } from '../../types';
 import { api, getWsBaseUrl } from '../../api/client';
@@ -59,6 +62,7 @@ export const AgentsModal: React.FC<AgentsModalProps> = ({ isOpen, onClose, onAge
   const [error, setError] = useState<string | null>(null);
   const [createdToken, setCreatedToken] = useState<{ name: string; token: string } | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [guideToggled, setGuideToggled] = useState<boolean | null>(null);
 
   // Command builder preferences
   const [osTab, setOsTab] = useState<AgentOs>('linux');
@@ -136,14 +140,16 @@ export const AgentsModal: React.FC<AgentsModalProps> = ({ isOpen, onClose, onAge
           ? 'Logs: tail -f ~/cyberops-agent.log · Stop: pkill -f cyberops-agent'
           : '';
     } else if (osTab === 'termux') {
-      binary = 'cyberops-agent-linux-arm64';
+      binary = 'cyberops-agent-android-arm64';
       downloadCmd = `curl -fsSL -o ${binary} ${RELEASE_BASE}/${binary} && chmod +x ${binary}`;
       runCmd =
         runMode === 'background'
-          ? `termux-wake-lock && nohup ./${binary} --server ${wsUrl} --token ${token}${extraFlag} > ~/cyberops-agent.log 2>&1 &`
+          ? `termux-wake-lock && { nohup ./${binary} --server ${wsUrl} --token ${token}${extraFlag} > ~/cyberops-agent.log 2>&1 & }`
           : `./${binary} --server ${wsUrl} --token ${token}${extraFlag}`;
       note =
-        'Tip: set Termux battery usage to Unrestricted. If a domain name fails to resolve on Android, build natively in Termux: pkg install golang && go build -o cyberops-agent .';
+        runMode === 'background'
+          ? 'Logs: tail -f ~/cyberops-agent.log · Stop: pkill -f cyberops-agent · Tip: set Termux battery usage to Unrestricted.'
+          : 'Native Android/Termux ARM64 build (PIE + Android DNS). Tip: set Termux battery usage to Unrestricted for long sessions.';
     } else if (osTab === 'macos') {
       binary = 'cyberops-agent-darwin-arm64';
       downloadCmd = `curl -fsSL -o ${binary} ${RELEASE_BASE}/${binary} && chmod +x ${binary} && xattr -d com.apple.quarantine ${binary} 2>/dev/null || true`;
@@ -173,7 +179,11 @@ export const AgentsModal: React.FC<AgentsModalProps> = ({ isOpen, onClose, onAge
     }
 
     const fullCmd =
-      osTab === 'windows' ? `${downloadCmd}; ${runCmd}` : `${downloadCmd} && ${runCmd}`;
+      osTab === 'windows'
+        ? `${downloadCmd}; ${runCmd}`
+        : runMode === 'background' && osTab !== 'termux'
+          ? `${downloadCmd} && { ${runCmd} }`
+          : `${downloadCmd} && ${runCmd}`;
 
     return { binary, downloadCmd, runCmd, fullCmd, note };
   }, [createdToken, osTab, linuxArch, runMode, scopeFlag, allowAll, wsUrl]);
@@ -303,6 +313,8 @@ export const AgentsModal: React.FC<AgentsModalProps> = ({ isOpen, onClose, onAge
     userSelect: 'none'
   });
 
+  const isGuideOpen = guideToggled ?? agents.length === 0;
+
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div
@@ -326,24 +338,83 @@ export const AgentsModal: React.FC<AgentsModalProps> = ({ isOpen, onClose, onAge
         </div>
 
         <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
+          {/* Collapsible Quick Guide (auto-expanded for first-time users) */}
           <div
             style={{
-              display: 'flex',
-              alignItems: 'flex-start',
-              gap: '0.6rem',
-              fontSize: '0.82rem',
-              color: 'var(--text-secondary)',
               background: 'rgba(0, 240, 255, 0.05)',
-              border: '1px solid rgba(0, 240, 255, 0.16)',
+              border: '1px solid rgba(0, 240, 255, 0.18)',
               borderRadius: '8px',
-              padding: '0.75rem 0.9rem'
+              overflow: 'hidden'
             }}
           >
-            <ShieldCheck size={17} color="var(--accent-cyan)" style={{ flexShrink: 0, marginTop: '2px' }} />
-            <span>
-              Run one tiny outbound binary inside your Tailscale, ZeroTier, WireGuard, or home LAN.
-              No inbound ports or VPN keys required. Tokens are SHA-256 hashed at rest and scoped to your account only.
-            </span>
+            <button
+              type="button"
+              onClick={() => setGuideToggled(!isGuideOpen)}
+              style={{
+                width: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.6rem',
+                padding: '0.7rem 0.9rem',
+                background: 'transparent',
+                border: 'none',
+                color: 'var(--text-primary)',
+                fontSize: '0.82rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                textAlign: 'left'
+              }}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
+                <BookOpen size={15} color="var(--accent-cyan)" />
+                <span>Quick Guide: Why use an agent &amp; how to connect</span>
+              </span>
+              {isGuideOpen ? (
+                <ChevronUp size={15} color="var(--text-muted)" />
+              ) : (
+                <ChevronDown size={15} color="var(--text-muted)" />
+              )}
+            </button>
+
+            {isGuideOpen && (
+              <div
+                style={{
+                  padding: '0 0.9rem 0.85rem 0.9rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.65rem',
+                  fontSize: '0.8rem',
+                  color: 'var(--text-secondary)',
+                  lineHeight: 1.48,
+                  borderTop: '1px solid rgba(0, 240, 255, 0.1)'
+                }}
+              >
+                <div style={{ paddingTop: '0.65rem' }}>
+                  <strong style={{ color: 'var(--text-primary)' }}>Why do you need it?</strong>{' '}
+                  Cloud servers can&apos;t reach devices inside your private <strong>Tailscale</strong>, <strong>ZeroTier</strong>, <strong>WireGuard</strong>, or <strong>home Wi-Fi/NAT</strong>. A relay agent makes a single encrypted <em>outbound</em> connection to CyberOps so you never open router ports or share VPN keys.
+                </div>
+
+                <ol style={{ margin: 0, paddingLeft: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                  <li>
+                    <strong style={{ color: 'var(--text-primary)' }}>Create an agent below</strong> (e.g. <em>Home Tailnet Bridge</em>) to generate a one-time pairing command.
+                  </li>
+                  <li>
+                    <strong style={{ color: 'var(--text-primary)' }}>Run it on one device</strong> inside that private network. Choose your OS &amp; access scope — one running agent can reach every allowed device on that Tailscale or LAN.
+                  </li>
+                  <li>
+                    <strong style={{ color: 'var(--text-primary)' }}>Add your server</strong> using <strong>Connection Mode → Via Private Agent</strong>, pick this agent, and enter the private IP (e.g. <code>100.x.x.x</code> or <code>127.0.0.1</code> for the agent&apos;s own machine).
+                  </li>
+                </ol>
+
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.45rem', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                  <ShieldCheck size={14} color="var(--accent-emerald)" style={{ flexShrink: 0, marginTop: '2px' }} />
+                  <span>
+                    Tokens are SHA-256 hashed at rest, scoped strictly to your account, and SSH stays end-to-end encrypted. Revoke an agent anytime to disconnect it immediately.
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
 
           {error && (
