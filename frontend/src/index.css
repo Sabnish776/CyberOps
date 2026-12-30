@@ -2533,6 +2533,8 @@ textarea.form-control {
   border-bottom: 1px solid var(--border-subtle) !important;
   box-shadow: 0 2px 4px rgba(0,0,0,0.3) !important;
   transition: all 0.1s ease !important;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .hg-theme-default .hg-button:active {

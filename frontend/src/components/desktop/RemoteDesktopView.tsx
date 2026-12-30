@@ -26,6 +26,7 @@ export const RemoteDesktopView = forwardRef<RemoteDesktopViewRef, RemoteDesktopV
 }, ref) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const rfbRef = useRef<any>(null);
+  const lastTouchTimeRef = useRef<number>(0);
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isConnected, setIsConnected] = useState(false);
@@ -68,7 +69,9 @@ export const RemoteDesktopView = forwardRef<RemoteDesktopViewRef, RemoteDesktopV
     },
     sendKey: (keysym: number, down: boolean) => {
       if (rfbRef.current) {
-        rfbRef.current.sendKey(keysym, down);
+        // noVNC RFB.sendKey expects (keysym, code, down); omitting `code` leaves
+        // `down` undefined and triggers a full down+up press per call.
+        rfbRef.current.sendKey(keysym, null, down);
       }
     },
     reconnect: () => connectVnc(),
@@ -83,6 +86,48 @@ export const RemoteDesktopView = forwardRef<RemoteDesktopViewRef, RemoteDesktopV
     }
     return () => disconnectVnc();
   }, [server.id, autoConnect]);
+
+  // Suppress synthetic compatibility mouse events emitted by mobile browsers after
+  // touch input so noVNC doesn't fire both GestureHandler onetap and mouse click.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const markTouch = () => {
+      lastTouchTimeRef.current = Date.now();
+    };
+
+    const blockSyntheticMouse = (e: MouseEvent) => {
+      const firesTouch = Boolean(
+        (e as MouseEvent & { sourceCapabilities?: { firesTouchEvents?: boolean } })
+          .sourceCapabilities?.firesTouchEvents
+      );
+      if (firesTouch || Date.now() - lastTouchTimeRef.current < 500) {
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    };
+
+    el.addEventListener('touchstart', markTouch, { capture: true, passive: true });
+    el.addEventListener('touchmove', markTouch, { capture: true, passive: true });
+    el.addEventListener('touchend', markTouch, { capture: true, passive: true });
+    el.addEventListener('touchcancel', markTouch, { capture: true, passive: true });
+    el.addEventListener('mousedown', blockSyntheticMouse, true);
+    el.addEventListener('mouseup', blockSyntheticMouse, true);
+    el.addEventListener('mousemove', blockSyntheticMouse, true);
+    el.addEventListener('click', blockSyntheticMouse, true);
+
+    return () => {
+      el.removeEventListener('touchstart', markTouch, true);
+      el.removeEventListener('touchmove', markTouch, true);
+      el.removeEventListener('touchend', markTouch, true);
+      el.removeEventListener('touchcancel', markTouch, true);
+      el.removeEventListener('mousedown', blockSyntheticMouse, true);
+      el.removeEventListener('mouseup', blockSyntheticMouse, true);
+      el.removeEventListener('mousemove', blockSyntheticMouse, true);
+      el.removeEventListener('click', blockSyntheticMouse, true);
+    };
+  }, []);
 
   const disconnectVnc = () => {
     if (rfbRef.current) {
@@ -287,6 +332,7 @@ export const RemoteDesktopView = forwardRef<RemoteDesktopViewRef, RemoteDesktopV
         style={{ 
           width: '100%', 
           height: '100%',
+          touchAction: 'none',
           display: (error && !isConnected) ? 'none' : 'block'
         }} 
       />
