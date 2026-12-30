@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   X,
   Waypoints,
@@ -8,7 +8,10 @@ import {
   Trash2,
   RefreshCw,
   AlertCircle,
-  ShieldCheck
+  ShieldCheck,
+  Terminal,
+  Download,
+  Info
 } from 'lucide-react';
 import { RelayAgent } from '../../types';
 import { api, getWsBaseUrl } from '../../api/client';
@@ -19,6 +22,12 @@ interface AgentsModalProps {
   onClose: () => void;
   onAgentsChanged?: () => void;
 }
+
+type AgentOs = 'linux' | 'termux' | 'macos' | 'windows';
+type LinuxArch = 'amd64' | 'arm64';
+type RunMode = 'foreground' | 'background';
+
+const RELEASE_BASE = 'https://github.com/Sabnish776/CyberOps/releases/latest/download';
 
 const formatLastSeen = (iso?: string | null): string => {
   if (!iso) return 'Never connected';
@@ -32,6 +41,15 @@ const formatLastSeen = (iso?: string | null): string => {
   });
 };
 
+const isLoopbackWsUrl = (wsUrl: string): boolean => {
+  try {
+    const h = new URL(wsUrl).hostname.toLowerCase();
+    return h === 'localhost' || h === '127.0.0.1' || h === '::1' || h === '[::1]';
+  } catch {
+    return false;
+  }
+};
+
 export const AgentsModal: React.FC<AgentsModalProps> = ({ isOpen, onClose, onAgentsChanged }) => {
   const popup = usePopup();
   const [agents, setAgents] = useState<RelayAgent[]>([]);
@@ -41,6 +59,15 @@ export const AgentsModal: React.FC<AgentsModalProps> = ({ isOpen, onClose, onAge
   const [error, setError] = useState<string | null>(null);
   const [createdToken, setCreatedToken] = useState<{ name: string; token: string } | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  // Command builder preferences
+  const [osTab, setOsTab] = useState<AgentOs>('linux');
+  const [linuxArch, setLinuxArch] = useState<LinuxArch>('amd64');
+  const [runMode, setRunMode] = useState<RunMode>('foreground');
+  const [allowLocal, setAllowLocal] = useState(true);
+  const [allowTailscale, setAllowTailscale] = useState(true);
+  const [allowLan, setAllowLan] = useState(false);
+  const [allowAll, setAllowAll] = useState(false);
 
   const loadAgents = useCallback(async () => {
     setLoading(true);
@@ -71,14 +98,114 @@ export const AgentsModal: React.FC<AgentsModalProps> = ({ isOpen, onClose, onAge
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
-
   const wsUrl = getWsBaseUrl();
+  const showLoopbackHint = isLoopbackWsUrl(wsUrl);
+
+  const scopeFlag = useMemo(() => {
+    if (allowAll) return '--allow-all';
+    const cidrs: string[] = [];
+    if (allowLocal) cidrs.push('127.0.0.1/32', '::1/128');
+    if (allowTailscale) cidrs.push('100.64.0.0/10');
+    if (allowLan) cidrs.push('192.168.0.0/16', '10.0.0.0/8');
+
+    // Default inside the Go binary is already 127.0.0.1/32,::1/128
+    if (allowLocal && !allowTailscale && !allowLan) return '';
+    if (cidrs.length === 0) return '';
+    return `--allow-cidr ${cidrs.join(',')}`;
+  }, [allowAll, allowLocal, allowTailscale, allowLan]);
+
+  const generated = useMemo(() => {
+    if (!createdToken) return null;
+    const token = createdToken.token;
+    const extraFlag = scopeFlag ? ` ${scopeFlag}` : '';
+
+    let binary = 'cyberops-agent-linux-amd64';
+    let downloadCmd = '';
+    let runCmd = '';
+    let note = '';
+
+    if (osTab === 'linux') {
+      binary = `cyberops-agent-linux-${linuxArch}`;
+      downloadCmd = `curl -fsSL -o ${binary} ${RELEASE_BASE}/${binary} && chmod +x ${binary}`;
+      runCmd =
+        runMode === 'background'
+          ? `nohup ./${binary} --server ${wsUrl} --token ${token}${extraFlag} > ~/cyberops-agent.log 2>&1 &`
+          : `./${binary} --server ${wsUrl} --token ${token}${extraFlag}`;
+      note =
+        runMode === 'background'
+          ? 'Logs: tail -f ~/cyberops-agent.log · Stop: pkill -f cyberops-agent'
+          : '';
+    } else if (osTab === 'termux') {
+      binary = 'cyberops-agent-linux-arm64';
+      downloadCmd = `curl -fsSL -o ${binary} ${RELEASE_BASE}/${binary} && chmod +x ${binary}`;
+      runCmd =
+        runMode === 'background'
+          ? `termux-wake-lock && nohup ./${binary} --server ${wsUrl} --token ${token}${extraFlag} > ~/cyberops-agent.log 2>&1 &`
+          : `./${binary} --server ${wsUrl} --token ${token}${extraFlag}`;
+      note =
+        'Tip: set Termux battery usage to Unrestricted. If a domain name fails to resolve on Android, build natively in Termux: pkg install golang && go build -o cyberops-agent .';
+    } else if (osTab === 'macos') {
+      binary = 'cyberops-agent-darwin-arm64';
+      downloadCmd = `curl -fsSL -o ${binary} ${RELEASE_BASE}/${binary} && chmod +x ${binary} && xattr -d com.apple.quarantine ${binary} 2>/dev/null || true`;
+      runCmd =
+        runMode === 'background'
+          ? `nohup ./${binary} --server ${wsUrl} --token ${token}${extraFlag} > ~/cyberops-agent.log 2>&1 &`
+          : `./${binary} --server ${wsUrl} --token ${token}${extraFlag}`;
+      note =
+        'Apple Silicon (M1–M4). For older Intel Macs, compile with GOOS=darwin GOARCH=amd64 from agent/.';
+    } else {
+      binary = 'cyberops-agent-windows-amd64.exe';
+      downloadCmd = `Invoke-WebRequest -Uri "${RELEASE_BASE}/${binary}" -OutFile ".\\${binary}"`;
+      if (runMode === 'background') {
+        const argParts = [`"--server"`, `"${wsUrl}"`, `"--token"`, `"${token}"`];
+        if (allowAll) {
+          argParts.push(`"--allow-all"`);
+        } else if (scopeFlag) {
+          const val = scopeFlag.replace('--allow-cidr ', '');
+          argParts.push(`"--allow-cidr"`, `"${val}"`);
+        }
+        runCmd = `Start-Process -WindowStyle Hidden .\\${binary} -ArgumentList ${argParts.join(',')}`;
+        note = 'Run in PowerShell. Stop later via Task Manager or: Stop-Process -Name cyberops-agent-windows-amd64';
+      } else {
+        runCmd = `.\\${binary} --server ${wsUrl} --token ${token}${extraFlag}`;
+        note = 'Run in PowerShell inside the folder where you downloaded the .exe.';
+      }
+    }
+
+    const fullCmd =
+      osTab === 'windows' ? `${downloadCmd}; ${runCmd}` : `${downloadCmd} && ${runCmd}`;
+
+    return { binary, downloadCmd, runCmd, fullCmd, note };
+  }, [createdToken, osTab, linuxArch, runMode, scopeFlag, allowAll, wsUrl]);
+
+  if (!isOpen) return null;
 
   const copyText = (key: string, value: string) => {
     navigator.clipboard.writeText(value);
     setCopiedKey(key);
     window.setTimeout(() => setCopiedKey(null), 1800);
+  };
+
+  const toggleScope = (
+    key: 'local' | 'tailscale' | 'lan',
+    checked: boolean
+  ) => {
+    const nextLocal = key === 'local' ? checked : allowLocal;
+    const nextTailscale = key === 'tailscale' ? checked : allowTailscale;
+    const nextLan = key === 'lan' ? checked : allowLan;
+
+    // Ensure at least one preset stays enabled when allowAll is off
+    if (!nextLocal && !nextTailscale && !nextLan) {
+      setAllowLocal(true);
+      setAllowTailscale(false);
+      setAllowLan(false);
+      return;
+    }
+
+    setAllowAll(false);
+    setAllowLocal(nextLocal);
+    setAllowTailscale(nextTailscale);
+    setAllowLan(nextLan);
   };
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -135,13 +262,6 @@ export const AgentsModal: React.FC<AgentsModalProps> = ({ isOpen, onClose, onAge
     }
   };
 
-  const standaloneCmd = createdToken
-    ? `./cyberops-agent --server ${wsUrl} --token ${createdToken.token}`
-    : '';
-  const tailscaleCmd = createdToken
-    ? `./cyberops-agent --server ${wsUrl} --token ${createdToken.token} --allow-cidr 100.64.0.0/10,192.168.1.0/24`
-    : '';
-
   const cmdBoxStyle: React.CSSProperties = {
     background: '#050811',
     border: '1px solid rgba(0, 240, 255, 0.2)',
@@ -152,16 +272,42 @@ export const AgentsModal: React.FC<AgentsModalProps> = ({ isOpen, onClose, onAge
     justifyContent: 'space-between',
     gap: '0.5rem',
     fontFamily: 'var(--font-mono)',
-    fontSize: '0.73rem',
+    fontSize: '0.72rem',
     color: 'var(--accent-cyan)',
     overflowX: 'auto'
   };
+
+  const tabBtnStyle = (active: boolean): React.CSSProperties => ({
+    padding: '0.32rem 0.65rem',
+    borderRadius: '6px',
+    border: active ? '1px solid rgba(0, 240, 255, 0.45)' : '1px solid var(--border-subtle)',
+    background: active ? 'rgba(0, 240, 255, 0.14)' : 'rgba(15, 23, 42, 0.55)',
+    color: active ? '#67e8f9' : 'var(--text-secondary)',
+    fontSize: '0.75rem',
+    fontWeight: 600,
+    fontFamily: 'var(--font-mono)',
+    cursor: 'pointer'
+  });
+
+  const checkboxLabelStyle = (active: boolean): React.CSSProperties => ({
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '0.4rem',
+    fontSize: '0.75rem',
+    color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+    background: active ? 'rgba(16, 185, 129, 0.1)' : 'rgba(15, 23, 42, 0.45)',
+    border: active ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid var(--border-subtle)',
+    borderRadius: '6px',
+    padding: '0.3rem 0.55rem',
+    cursor: 'pointer',
+    userSelect: 'none'
+  });
 
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div
         className="modal-content large"
-        style={{ maxWidth: '680px', width: '100%' }}
+        style={{ maxWidth: '720px', width: '100%' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
@@ -195,8 +341,8 @@ export const AgentsModal: React.FC<AgentsModalProps> = ({ isOpen, onClose, onAge
           >
             <ShieldCheck size={17} color="var(--accent-cyan)" style={{ flexShrink: 0, marginTop: '2px' }} />
             <span>
-              Run one tiny outbound Go binary (<code>agent/</code>) inside your Tailscale, ZeroTier, WireGuard, or home LAN.
-              No inbound ports required, tokens are SHA-256 hashed at rest, and only your account can route through your agents.
+              Run one tiny outbound binary inside your Tailscale, ZeroTier, WireGuard, or home LAN.
+              No inbound ports or VPN keys required. Tokens are SHA-256 hashed at rest and scoped to your account only.
             </span>
           </div>
 
@@ -251,61 +397,198 @@ export const AgentsModal: React.FC<AgentsModalProps> = ({ isOpen, onClose, onAge
             </button>
           </form>
 
-          {/* One-time pairing token display */}
-          {createdToken && (
+          {/* One-time pairing command builder */}
+          {createdToken && generated && (
             <div
               style={{
-                background: 'rgba(16, 185, 129, 0.08)',
-                border: '1px solid rgba(16, 185, 129, 0.35)',
-                borderRadius: '8px',
-                padding: '0.9rem',
+                background: 'rgba(16, 185, 129, 0.07)',
+                border: '1px solid rgba(16, 185, 129, 0.32)',
+                borderRadius: '10px',
+                padding: '0.95rem',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '0.65rem'
+                gap: '0.75rem'
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
                 <strong style={{ color: '#34d399', fontSize: '0.84rem', fontFamily: 'var(--font-mono)' }}>
-                  Pairing token for "{createdToken.name}" — shown only once
+                  Pairing setup for "{createdToken.name}" — token shown once
                 </strong>
                 <button
                   type="button"
                   onClick={() => setCreatedToken(null)}
                   style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', display: 'flex' }}
+                  aria-label="Dismiss pairing instructions"
                 >
                   <X size={14} />
                 </button>
               </div>
 
-              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
-                Single machine (127.0.0.1 only):
-              </div>
-              <div style={cmdBoxStyle}>
-                <code style={{ whiteSpace: 'nowrap' }}>{standaloneCmd}</code>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-xs"
-                  onClick={() => copyText('standalone', standaloneCmd)}
-                  style={{ flexShrink: 0 }}
+              {showLoopbackHint && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: '0.45rem',
+                    fontSize: '0.74rem',
+                    color: '#fcd34d',
+                    background: 'rgba(245, 158, 11, 0.1)',
+                    border: '1px solid rgba(245, 158, 11, 0.3)',
+                    borderRadius: '6px',
+                    padding: '0.5rem 0.65rem'
+                  }}
                 >
-                  {copiedKey === 'standalone' ? <Check size={12} /> : <Copy size={12} />}
-                </button>
+                  <Info size={14} style={{ flexShrink: 0, marginTop: '1px' }} />
+                  <span>
+                    Local dev detected (<code>{wsUrl}</code>). If running the agent on a different device, replace <code>{wsUrl}</code> with your computer&apos;s LAN IP on port <code>8080</code> (or your deployed <code>wss://</code> backend URL).
+                  </span>
+                </div>
+              )}
+
+              {/* OS Tabs + Architecture / Mode */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                  {(
+                    [
+                      ['linux', 'Linux'],
+                      ['termux', 'Termux'],
+                      ['macos', 'macOS'],
+                      ['windows', 'Windows']
+                    ] as [AgentOs, string][]
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      style={tabBtnStyle(osTab === id)}
+                      onClick={() => setOsTab(id)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                  {osTab === 'linux' && (
+                    <>
+                      <button
+                        type="button"
+                        style={tabBtnStyle(linuxArch === 'amd64')}
+                        onClick={() => setLinuxArch('amd64')}
+                      >
+                        x86_64
+                      </button>
+                      <button
+                        type="button"
+                        style={tabBtnStyle(linuxArch === 'arm64')}
+                        onClick={() => setLinuxArch('arm64')}
+                      >
+                        ARM64
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    style={tabBtnStyle(runMode === 'foreground')}
+                    onClick={() => setRunMode('foreground')}
+                  >
+                    Foreground
+                  </button>
+                  <button
+                    type="button"
+                    style={tabBtnStyle(runMode === 'background')}
+                    onClick={() => setRunMode('background')}
+                  >
+                    Background
+                  </button>
+                </div>
               </div>
 
-              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
-                Bridge for Tailscale / home LAN:
+              {/* Plain-English Access Scope Presets */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
+                  What should this agent be allowed to reach?
+                </span>
+                <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                  <label style={checkboxLabelStyle(!allowAll && allowLocal)}>
+                    <input
+                      type="checkbox"
+                      checked={!allowAll && allowLocal}
+                      onChange={(e) => toggleScope('local', e.target.checked)}
+                    />
+                    <span>This machine only</span>
+                  </label>
+                  <label style={checkboxLabelStyle(!allowAll && allowTailscale)}>
+                    <input
+                      type="checkbox"
+                      checked={!allowAll && allowTailscale}
+                      onChange={(e) => toggleScope('tailscale', e.target.checked)}
+                    />
+                    <span>Tailscale devices</span>
+                  </label>
+                  <label style={checkboxLabelStyle(!allowAll && allowLan)}>
+                    <input
+                      type="checkbox"
+                      checked={!allowAll && allowLan}
+                      onChange={(e) => toggleScope('lan', e.target.checked)}
+                    />
+                    <span>Home / Local LAN</span>
+                  </label>
+                  <label style={checkboxLabelStyle(allowAll)}>
+                    <input
+                      type="checkbox"
+                      checked={allowAll}
+                      onChange={(e) => setAllowAll(e.target.checked)}
+                    />
+                    <span>Allow all (advanced)</span>
+                  </label>
+                </div>
               </div>
-              <div style={cmdBoxStyle}>
-                <code style={{ whiteSpace: 'nowrap' }}>{tailscaleCmd}</code>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-xs"
-                  onClick={() => copyText('tailscale', tailscaleCmd)}
-                  style={{ flexShrink: 0 }}
-                >
-                  {copiedKey === 'tailscale' ? <Check size={12} /> : <Copy size={12} />}
-                </button>
+
+              {/* Step 1: Download & Run One-Liner */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.72rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
+                  <Download size={12} />
+                  <span>One-line download &amp; start:</span>
+                </div>
+                <div style={cmdBoxStyle}>
+                  <code style={{ whiteSpace: 'nowrap' }}>{generated.fullCmd}</code>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-xs"
+                    onClick={() => copyText('full', generated.fullCmd)}
+                    style={{ flexShrink: 0 }}
+                    title="Copy full command"
+                  >
+                    {copiedKey === 'full' ? <Check size={12} /> : <Copy size={12} />}
+                  </button>
+                </div>
               </div>
+
+              {/* Step 2: Run-only (if already downloaded) */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.72rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
+                  <Terminal size={12} />
+                  <span>Already downloaded? Run only:</span>
+                </div>
+                <div style={cmdBoxStyle}>
+                  <code style={{ whiteSpace: 'nowrap' }}>{generated.runCmd}</code>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-xs"
+                    onClick={() => copyText('run', generated.runCmd)}
+                    style={{ flexShrink: 0 }}
+                    title="Copy run command"
+                  >
+                    {copiedKey === 'run' ? <Check size={12} /> : <Copy size={12} />}
+                  </button>
+                </div>
+              </div>
+
+              {generated.note && (
+                <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                  {generated.note}
+                </div>
+              )}
             </div>
           )}
 
